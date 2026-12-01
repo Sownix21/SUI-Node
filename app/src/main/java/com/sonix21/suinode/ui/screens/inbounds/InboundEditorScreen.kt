@@ -88,16 +88,7 @@ fun createDefaultInbound(type: String): JSONObject = (when (type) {
     "tuic" -> jo("congestion_control" to "cubic", "tls_id" to 0L)
     "hysteria2" -> jo("tls_id" to 0L)
     "vless" -> jo("tls_id" to 0L, "transport" to JSONObject())
-    "anytls" -> jo(
-        "tls_id" to 0L,
-        "padding_scheme" to jarr(
-            listOf(
-                "stop=8", "0=30-30", "1=100-400",
-                "2=400-500,c,500-1000,c,500-1000,c,500-1000,c,500-1000",
-                "3=9-9,500-1000", "4=500-1000", "5=500-1000", "6=500-1000", "7=500-1000",
-            )
-        ),
-    )
+    "anytls" -> jo("tls_id" to 0L)
     "tun" -> jo("mtu" to 9000L, "stack" to "system", "udp_timeout" to "5m", "auto_route" to false)
     "redirect" -> jo()
     "tproxy" -> jo()

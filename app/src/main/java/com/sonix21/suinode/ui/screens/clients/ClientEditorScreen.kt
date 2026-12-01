@@ -180,6 +180,9 @@ fun ClientEditorScreen(nav: NavController, id: Long) {
                         }
                         if (dup) { ToastBus.show("duplicate client name"); return@HeaderPrimaryAction }
 
+                        if (listOf("ipLimit", "connectionLimit").any { j.has(it) && j.long(it) !in 0L..4294967295L }) {
+                            ToastBus.show("Limits must be between 0 and 4294967295"); return@HeaderPrimaryAction
+                        }
                         val volume = VolumeInput.parse(volumeText)
                         if (volume == null) { ToastBus.show("Enter a valid non-negative volume in GiB"); return@HeaderPrimaryAction }
                         runner.go {
@@ -313,7 +316,20 @@ private fun BasicsTab(j: J, id: Long, volumeText: String, onVolumeChange: (Strin
                 },
                 subtitle = "periodically reset usage every N days",
             )
-            if (j.bool("autoReset") || j.bool("delayStart")) {
+            if (session.client.fork.collectAsState().value == true) {
+                for ((field, label) in listOf("ipLimit" to "Concurrent IP limit", "connectionLimit" to "Connection limit")) {
+                    NumberField(label, j.long(field), hint = "0 = unlimited", onChange = { j[field] = it ?: 0L })
+                }
+                if (j.bool("autoReset")) {
+                    SwitchRow("Monthly billing reset", j.int("resetMonthDay") > 0, {
+                        j["resetMonthDay"] = if (it) 1 else 0; j["nextReset"] = 0
+                    })
+                    if (j.int("resetMonthDay") > 0) SelectField("Billing day", j.int("resetMonthDay"),
+                        (1..31).map { Opt(it.toString(), it) }, clearable = false,
+                        onChange = { j["resetMonthDay"] = it ?: 1; j["nextReset"] = 0 })
+                }
+            }
+            if ((j.bool("autoReset") || j.bool("delayStart")) && !(j.bool("autoReset") && j.int("resetMonthDay") > 0)) {
                 NumberField(
                     label = "Reset period",
                     value = if (j.int("resetDays") >= 1) j.int("resetDays").toLong() else 1L,

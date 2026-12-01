@@ -47,6 +47,9 @@ object SubscriptionConfig {
     }
 
     fun validateSettings(settings: JSONObject) {
+        for (prefix in listOf("web", "sub")) require(settings.optString(prefix + "CertFile").isBlank() == settings.optString(prefix + "KeyFile").isBlank()) {
+            "Set both the $prefix TLS certificate and key paths, or clear both."
+        }
         parse(settings.optString("subJsonExt"), false)
         parse(settings.optString("subClashExt"), true)
     }

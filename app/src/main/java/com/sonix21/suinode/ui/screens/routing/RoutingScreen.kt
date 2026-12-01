@@ -219,7 +219,7 @@ fun conditionSummary(rule: J): String {
         "inbound", "auth_user", "ip_version", "network", "protocol",
         "domain", "domain_suffix", "domain_keyword", "domain_regex", "ip_cidr", "ip_is_private",
         "port", "port_range", "source_ip_cidr", "source_ip_is_private",
-        "source_port", "source_port_range", "rule_set", "clash_mode",
+        "source_port", "source_port_range", "rule_set", "clash_mode", "process_name", "process_path", "process_path_regex",
     )
     return keys.mapNotNull { k ->
         when (val v = rule.o.opt(k)) {

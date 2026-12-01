@@ -130,6 +130,54 @@ class ApiV2ContractTest {
         assertEquals(uris, (0 until links.length()).map { links.getJSONObject(it).getString("uri") })
     }
 
+    @Test fun forkDetectionWorksWithoutClientsAndNeverEnablesOfficialListenerActions() = runBlocking {
+        reply = { envelope(snapshot().put("clients", JSONArray()).put("revision", "17")) }
+        session.load().getOrThrow()
+        assertEquals(true, session.client.fork.value)
+        reply = { envelope(jo("id" to "trial-1", "expiresAt" to 1999999999)) }
+        assertTrue(session.client.get("listenerTrial").success)
+        assertTrue(session.client.postForm("confirmListener", mapOf("id" to "trial-1")).success)
+        assertEquals("id=trial-1", requests.last().body)
+        reply = { envelope(snapshot()) }
+        session.load().getOrThrow()
+        assertEquals(false, session.client.fork.value)
+        val count = requests.size
+        assertTrue(runCatching { session.client.get("listenerTrial") }.isFailure)
+        assertTrue(runCatching { session.client.postForm("confirmListener",emptyMap()) }.isFailure)
+        assertEquals(count, requests.size)
+    }
+
+    @Test fun forkSubscriptionDetailsAndSettingsAreOptIn() = runBlocking {
+        val row = jo("id" to 7, "name" to "alice", "subscriptionURL" to "https://example.test/sub/t/test-token")
+        reply = { envelope(jo("clients" to jarr(listOf(row)))) }
+        assertEquals(row.getString("subscriptionURL"), session.fetchRecord("clients",7,true).getString("subscriptionURL"))
+        assertEquals("id=7&subscription=1", requests.single().query)
+        reply = { envelope(jo("subDashboardTheme" to "coastal","_webListenerTrial" to "private")) }
+        val settings = session.client.get("settings").objObj()!!
+        assertEquals("coastal",settings.getString("subDashboardTheme"))
+        assertFalse(settings.has("_webListenerTrial"))
+        assertFalse(Panel161.settingsPayload(settings).has("subDashboardTheme"))
+    }
+
+    @Test fun rotationRecoveryRequiresChangedTokenUrlAndNeverStoresUrl() {
+        val before = jo("id" to 7, "subscriptionMode" to "token", "subscriptionURL" to "https://secret/t/old")
+        val evidence = SaveEvidence.build("clients","rotateLink",7,jarr(listOf(before)))
+        assertFalse(evidence.toString().contains("https://secret"))
+        assertFalse(SaveEvidence.matches(evidence,jarr(listOf(before))))
+        assertFalse(SaveEvidence.matches(evidence,jarr(listOf(before.put("subscriptionURL","https://other/new-base/t/old")))))
+        assertFalse(SaveEvidence.matches(evidence,jarr(listOf(before.put("subscriptionURL","https://other/legacy-name")))))
+        assertTrue(SaveEvidence.matches(evidence,jarr(listOf(before.put("subscriptionURL","https://secret/t/new")))))
+    }
+
+    @Test fun coreDefaultPaddingIsAbsentAndGeneratedPatternsRoundTrip() {
+        assertFalse(createDefaultInbound("anytls").has("padding_scheme"))
+        assertEquals("Default", com.sonix21.suinode.ui.screens.inbounds.paddingMode(emptyList()))
+        repeat(50) {
+            assertEquals("Random", com.sonix21.suinode.ui.screens.inbounds.paddingMode(com.sonix21.suinode.ui.screens.inbounds.randomPadding()))
+        }
+        assertEquals("Custom", com.sonix21.suinode.ui.screens.inbounds.paddingMode(listOf("stop=1","0=67-88")))
+    }
+
     @Test fun resetDuringStatusRequestCannotRepopulateOldPanelData() = runBlocking {
         reply = {
             StatusStore.reset()

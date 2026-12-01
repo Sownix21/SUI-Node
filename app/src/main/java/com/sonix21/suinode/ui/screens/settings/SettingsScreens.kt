@@ -89,10 +89,16 @@ fun PanelSettingsScreen(nav: NavController) {
     val session = useSession(); val runner = rememberRunner(); var settings by remember { mutableStateOf<JSONObject?>(null) }; var tab by remember { mutableIntStateOf(0) }
     var loadAttempt by remember { mutableIntStateOf(0) }
     var confirmRestart by remember { mutableStateOf(false) }
+    var trial by remember(session) { mutableStateOf<JSONObject?>(null) }
     LaunchedEffect(loadAttempt) { runner.go {
         val e = session.client.get("settings")
         if (!e.success) throw Exception(e.msg)
         settings = e.objObj()?.deepCopy() ?: throw java.io.IOException("The panel returned invalid settings.")
+        if (session.client.fork.value == true) {
+            val pending = session.client.get("listenerTrial")
+            if (!pending.success) throw java.io.IOException(pending.msg)
+            trial = pending.objObj()
+        }
     } }
     if (settings == null) {
         com.sonix21.suinode.ui.screens.RecordLoadingPage("Panel settings", nav, runner) { loadAttempt++ }
@@ -134,6 +140,22 @@ fun PanelSettingsScreen(nav: NavController) {
             }
             if (tab == 1 && j.has("subRemarkPrefix")) SwitchRow("Prefix node names with client remark",
                 j.str("subRemarkPrefix") == "true", { j["subRemarkPrefix"] = it.toString() })
+            if (o.has("subDashboardTheme") && session.client.fork.value == true) {
+                if (tab == 1) SelectField("Subscriber dashboard theme", j.str("subDashboardTheme"),
+                    listOf("glass","cyberpunk","neon","stealth","vintage","technological","coastal").map { Opt(it,it) },
+                    clearable = false, onChange = { if (it != null) j["subDashboardTheme"] = it })
+                if (tab == 0) {
+                    Text("After restarting with a new web listener, reconnect using its new address and confirm it within three minutes or xS-UI rolls it back.")
+                    val pending = trial
+                    if (pending != null && pending.optString("id").isNotBlank() && pending.optLong("expiresAt") > System.currentTimeMillis()/1000) {
+                        GhostButton("Confirm working listener", enabled = !runner.busy && !session.panel.readOnly) { runner.go {
+                            val result = session.client.postForm("confirmListener", mapOf("id" to pending.getString("id")))
+                            if (!result.success) throw java.io.IOException(result.msg)
+                            trial = null; ToastBus.show("Listener confirmed")
+                        } }
+                    }
+                }
+            }
             AdvancedJsonCard(o) { settings = it }
         }
     }

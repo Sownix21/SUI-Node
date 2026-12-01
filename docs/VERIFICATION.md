@@ -1,4 +1,32 @@
-# Release verification — 2.6.0 (11)
+# Release verification — 2.7.0 (13)
+
+Source snapshots checked December 2, 2026: official **s-ui 1.6.9** and
+**xS-UI 1.0.5** (versions from each backend's `config/version`).
+
+| Source registry | Official | xS-UI |
+| --- | ---: | ---: |
+| APIv2 GET actions | 19 | 20 |
+| APIv2 POST actions | 10 | 11 |
+| Writable settings | 29 | 30 |
+
+Both supplied frontends matched the app's protocol registries (19 inbound,
+19 outbound, 13 DNS, 8 service and 6 endpoint types) and OpenVPN option lists.
+The Kotlin fixture tests exercise fork detection on an empty panel, isolation of
+fork-only actions and settings, private subscription lookups and rotation recovery,
+and default versus generated AnyTLS padding. Registry counts do not establish that
+every server-side protocol combination works on a device.
+
+Android checks: **179 JVM tests in 24 suites**, zero failures, errors or skips.
+Debug and release lint reported **0 errors** and **9 dependency-update advisories**
+per variant. The release compilation, resource processing and R8 shrinking checks
+do not package or sign the application.
+
+The Persian README rendered right-to-left, with all nine section headings in the
+correct direction and three tables present. No APK or app bundle was generated or
+signed for these checks. Neither live panel was modified. Installing the signed app
+and exercising both variants on disposable profiles remains a separate release check.
+
+## Historical verification — 2.6.0 (11)
 
 Results reviewed November 19, 2026. Targets **s-ui 1.6.8 / sing-box 1.14.4**,
 frontend `461ec847b354d9c98ba80f2c74adc83eee3abade`.

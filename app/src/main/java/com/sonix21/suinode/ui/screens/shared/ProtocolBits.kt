@@ -246,7 +246,8 @@ private fun WsTransportFields(tr: J) {
 
 @Composable
 private fun GrpcTransportFields(tr: J) {
-    GlassTextField("Service name", tr.str("service_name"), { v -> tr.setStr("service_name", v) })
+    GlassTextField("Service name", tr.str("service_name"), { v -> tr.setStr("service_name", v) },
+        supporting = if ('/' in tr.str("service_name")) "A slash in the gRPC service name may prevent clients from connecting." else null)
     SwitchRow("Permit without stream", tr.bool("permit_without_stream"),
         { on -> tr.setBool("permit_without_stream", on, onlyTrue = true) })
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

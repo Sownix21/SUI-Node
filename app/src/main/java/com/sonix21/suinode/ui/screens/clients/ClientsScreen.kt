@@ -247,6 +247,13 @@ private fun ClientRow(
                 val detail = listOfNotNull(c.optString("desc").takeIf { it.isNotBlank() },
                     c.optString("group").takeIf { it.isNotBlank() }?.let { "#$it" }).joinToString(" · ")
                 if (detail.isNotEmpty()) Text(detail, color = g.textFaint, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (c.has("ipLimit")) {
+                    Text("Active IPs: " + (data.onlines.activeIPs?.optInt(c.optString("name")) ?: 0) +
+                        " / " + (c.optLong("ipLimit").takeIf { it > 0L }?.toString() ?: "∞"), color = g.textFaint, fontSize = 11.sp)
+                    data.onlines.ipRejections?.optLong(c.optString("name"))?.takeIf { it > 0 }?.let {
+                        Text("IP limit reached: " + Fmt.dateTime(it), color = g.warn, fontSize = 11.sp)
+                    }
+                }
                 if (online) Text("Online", color = g.teal, fontSize = 10.sp)
                 else if (expired) Text("Quota or time expired", color = g.warn, fontSize = 10.sp)
             }

@@ -12,6 +12,8 @@ data class Onlines(
     val inbound: List<String> = emptyList(),
     val outbound: List<String> = emptyList(),
     val user: List<String> = emptyList(),
+    val activeIPs: JSONObject? = null,
+    val ipRejections: JSONObject? = null,
 )
 
 /** Immutable snapshot of everything a panel exposes through load/save. */
@@ -62,6 +64,7 @@ class PanelSession(val panel: Panel) {
                     inbound = it.optArr("inbound")?.strList() ?: emptyList(),
                     outbound = it.optArr("outbound")?.strList() ?: emptyList(),
                     user = it.optArr("user")?.strList() ?: emptyList(),
+                    activeIPs = it.optJSONObject("activeIPs"), ipRejections = it.optJSONObject("ipRejections"),
                 ))
             }
             if (obj.has("lastLoad")) nd = nd.copy(lastLoad = obj.optLongOr("lastLoad"))
@@ -97,6 +100,8 @@ class PanelSession(val panel: Panel) {
                 if (collection == "config" && obj.opt(collection) !is JSONObject)
                     throw java.io.IOException("Invalid config object in APIv2 response")
             }
+            val sample = obj.optJSONArray("clients")?.optJSONObject(0)
+            client.fork.value = obj.has("revision") || (sample?.has("connectionLimit") == true && sample.has("ipLimit"))
             setNewData(obj)
             mutate { it.copy(loaded = true, lastLoad = System.currentTimeMillis() / 1000) }
             lastError = null
@@ -129,7 +134,7 @@ class PanelSession(val panel: Panel) {
             "action" to action,
             "data" to when (payload) {
                 null -> null
-                is JSONObject -> (if (objName == "settings") Panel161.settingsPayload(payload) else payload).toString(2)
+                is JSONObject -> (if (objName == "settings") Panel161.settingsPayload(payload, client.fork.value == true) else payload).toString(2)
                 is JSONArray -> payload.toString(2)
                 is String -> JSONObject.quote(payload)
                 else -> payload.toString()
@@ -154,9 +159,12 @@ class PanelSession(val panel: Panel) {
     } }
 
     /** List endpoints contain summaries; fetch full records before edits or cloning. */
-    suspend fun fetchRecord(collection: String, id: Long): JSONObject {
+    suspend fun fetchRecord(collection: String, id: Long, forSharing: Boolean = false): JSONObject {
         require(collection in setOf("clients", "inbounds", "outbounds", "endpoints", "services", "tls"))
-        val env = client.get(collection, if (collection in setOf("clients", "inbounds")) mapOf("id" to id.toString()) else emptyMap())
+        val query = mutableMapOf<String, String>()
+        if (collection in setOf("clients", "inbounds")) query["id"] = id.toString()
+        if (collection == "clients" && forSharing) query["subscription"] = "1"
+        val env = client.get(collection, query)
         if (!env.success) throw java.io.IOException(env.msg)
         return env.objObj()?.optJSONArray(collection)?.objList()?.firstOrNull { it.optLongOr("id") == id }?.deepCopy()
             ?: throw java.io.IOException("The selected record no longer exists. Refresh the panel and try again.")

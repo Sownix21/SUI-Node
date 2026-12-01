@@ -68,17 +68,22 @@ No separate port-stripping feature is needed.
 
 ## Compatibility and limits
 
-Version 2.6.0 targets the supplied **s-ui 1.6.8** backend and frontend, using APIv2 only.
+Version **2.7.0 (13)** supports **s-ui 1.6.9** and **xS-UI 1.0.5** through the token-authenticated APIv2. Add either panel using its management URL and token. The app identifies the fork from its authenticated load response, not its hostname; profiles can mix both panels.
+
+On xS-UI, client editors expose concurrent IP and connection limits (zero means unlimited) and optional monthly reset days. Client cards show active IPs and recent IP-limit rejections. Open a traffic chart and choose **Live speed** for per-resource rates. Sharing uses the panel-issued subscription URL, even after token migration. You can copy the subscriber dashboard URL, migrate or rotate links, or retire a legacy link. Rotation invalidates old links; copy the new ones after confirming.
+
+Panel settings on xS-UI also offer seven subscriber dashboard themes. After a listener change and restart, reconnect at the new address and confirm the working listener before its three-minute rollback deadline. Telegram bot administration is web-only; the app does not send its API token to the web-session API.
+
+Both panels support TUN route inclusions/exclusions, process routing conditions, AnyTLS default/random/custom padding and gRPC name warnings. The official panel exposes independent NAT only with gVisor; the fork offers UDP mapping/filtering modes instead. The app checks certificate/key paths as a pair. Route-referenced outbound deletion, restore integrity checks, and Clash/NaiveProxy export fixes are enforced by the backend.
 
 | Reference | Scope |
 | --- | --- |
-| Local backend snapshot | 1.6.8, with sing-box 1.14.4 declared in its module; not shipped in this Android repository |
-| Frontend | `461ec847b354d9c98ba80f2c74adc83eee3abade` / 1.6.8 |
+| Backend snapshots | Official 1.6.9 and xS-UI 1.0.5, both referencing sing-box 1.14.6; neither is bundled |
+| Frontends | Vue forms supplied with each backend snapshot |
 | Earlier panels | Existing APIv2 features remain available; 1.6.3-only actions report an error when unsupported |
 | Later releases | Require a fresh contract/form review; not automatically certified |
 
-See [what changed in 2.6.0](docs/CHANGES-2.6.0.md), the [1.6.8 compatibility notes](docs/PANEL-1.6.8.md),
-and [APIv2 documentation](https://github.com/alireza0/s-ui/wiki/API-Documentation).
+See the [2.7.0 verification report](docs/VERIFICATION.md) and the [upstream APIv2 documentation](https://github.com/alireza0/s-ui/wiki/API-Documentation).
 
 ### Protocol families
 
@@ -128,7 +133,7 @@ conditional optional fields. Existing unlisted values are retained until explici
 enabled. Keep pprof on loopback: exposing it publicly may leak sensitive runtime data.
 These are server configuration options, not an Android debugging mode.
 
-The panel's release-check/update operations are **not available through APIv2** in 1.6.8.
+Panel release-check/update operations are **not available through APIv2** in these snapshots.
 Use its web interface for panel upgrades; the app does not bypass this with legacy API calls.
 
 **Custom subscription response headers** appear under Panel settings → Subscription

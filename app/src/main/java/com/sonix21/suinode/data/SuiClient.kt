@@ -40,6 +40,10 @@ data class CheckResult(val ok: Boolean?, val delay: Long?, val error: String?) {
 
 /** Token-only APIv2 transport. Body reads must also happen off the UI thread. */
 class SuiClient(private val panel: Panel) {
+    // Capability state belongs to this connection, never to a hostname or version range.
+    val fork = kotlinx.coroutines.flow.MutableStateFlow<Boolean?>(null)
+    private fun canGet(action: String) = action in GET_ACTIONS || (fork.value == true && action == "listenerTrial")
+    private fun canPost(action: String) = action in POST_ACTIONS || (fork.value == true && action == "confirmListener")
     private val base = Urls.apiBase(panel.url)
     private val clients = HashMap<Boolean, OkHttpClient>()
 
@@ -90,7 +94,7 @@ class SuiClient(private val panel: Panel) {
     // ------------------------------------------------------------------ core
 
     private fun url(action: String): String {
-        require(action in GET_ACTIONS || action in POST_ACTIONS) { "Unsupported APIv2 action: $action" }
+        require(canGet(action) || canPost(action)) { "Unsupported APIv2 action: $action" }
         require(panel.token.isNotBlank()) { "API token required. Edit this panel profile to add a token." }
         return base + action
     }
@@ -134,21 +138,24 @@ class SuiClient(private val panel: Panel) {
 
     suspend fun get(action: String, params: Map<String, String?> = emptyMap()): Envelope {
         check(!panel.readOnly || action != "checkOutbound") { "Read-only safety mode blocks active latency probes for this panel" }
-        require(action in GET_ACTIONS) { "Unsupported APIv2 GET: $action" }
+        require(canGet(action)) { "Unsupported APIv2 GET: $action" }
         val ub = url(action).toHttpUrlOrNull()?.newBuilder() ?: throw IOException("bad url")
         for ((k, v) in params) if (!v.isNullOrEmpty()) ub.addQueryParameter(k, v)
         val httpUrl = ub.build()
         val response = callApi({ Request.Builder().url(httpUrl).get() }, longTimeout = false)
-        return if (action == "settings" && response.success && response.objObj() != null)
-            response.copy(obj = Panel161.settingsPayload(requireNotNull(response.objObj()))) else response
+        if (action == "settings" && response.success) response.objObj()?.let { settings ->
+            fork.value = settings.has("subDashboardTheme")
+            return response.copy(obj = Panel161.settingsPayload(settings, fork.value == true))
+        }
+        return response
     }
 
     suspend fun postForm(action: String, fields: Map<String, String?>): Envelope {
         check(!panel.readOnly) { "Read-only safety mode is enabled. Disable it in this panel's local profile before making changes." }
-        require(action in POST_ACTIONS) { "Unsupported APIv2 POST: $action" }
+        require(canPost(action)) { "Unsupported APIv2 POST: $action" }
         val settingsSave = action == "save" && fields["object"] == "settings"
         val requestFields = if (settingsSave) fields + ("data" to Panel161.settingsPayload(
-            JSONObject(requireNotNull(fields["data"]) { "Settings data is required" })).toString()) else fields
+            JSONObject(requireNotNull(fields["data"]) { "Settings data is required" }), fork.value == true).toString()) else fields
         val form: RequestBody = FormBody.Builder().apply {
             for ((k, v) in requestFields) if (v != null) add(k, v)
         }.build()
@@ -157,7 +164,7 @@ class SuiClient(private val panel: Panel) {
             val response = callApi({ Request.Builder().url(httpUrl).post(form) }, longTimeout = false)
             val settings = response.objObj()?.optJSONObject("settings")
             if (settingsSave && response.success && settings != null) response.copy(obj = JSONObject(response.objObj().toString())
-                .put("settings", Panel161.settingsPayload(settings))) else response
+                .put("settings", Panel161.settingsPayload(settings, fork.value == true))) else response
         }
         if (action == "save") {
             val response = SaveGuard.save(this,panel,requestFields,send)

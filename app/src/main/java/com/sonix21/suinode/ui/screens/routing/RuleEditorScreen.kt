@@ -226,6 +226,16 @@ private fun ConditionEditor(cond: J, data: com.sonix21.suinode.data.PanelData) {
             { sel -> if (sel.isEmpty()) cond.o.remove("protocol") else cond.o.put("protocol", jarr(sel.toList())) })
 
         DomainGroupSelector(cond)
+        val processFields = listOf("process_name","process_path","process_path_regex")
+        val active = processFields.filter { cond.has(it) }
+        SelectField("Process match", active.firstOrNull(), processFields.map { Opt(it,it) }, onChange = { selected ->
+            processFields.forEach { cond.remove(it) }; if (selected != null) cond[selected] = org.json.JSONArray()
+        })
+        active.forEach { field ->
+            GlassTextField(field, cond.strs(field).joinToString("\n"), { s ->
+                cond.setStrs(field, if (s.isEmpty()) emptyList() else s.lines(), emptyRemoves = false)
+            }, singleLine = false, minLines = 2)
+        }
 
         PortsGroup(cond, "port", "port_range", "Ports", "Port ranges")
         SourceIpGroup(cond)

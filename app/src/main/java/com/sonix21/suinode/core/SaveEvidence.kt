@@ -8,6 +8,13 @@ import java.security.MessageDigest
 object SaveEvidence {
     fun hash(value: Any?): String = MessageDigest.getInstance("SHA-256").digest(JsonCanonical.text(value).toByteArray())
         .joinToString("") { "%02x".format(it.toInt() and 255) }
+    val linkActions = setOf("migrateLink", "rotateLink", "disableLegacy")
+    // xS-UI token URLs end in /t/{token}; a changed public base URL is not a rotation.
+    private fun linkTokenHash(row: JSONObject): String? {
+        val path = runCatching { java.net.URI(row.getString("subscriptionURL")).rawPath }.getOrNull() ?: return null
+        val token = path.substringAfterLast('/')
+        return token.takeIf { it.isNotEmpty() && path.substringBeforeLast('/').endsWith("/t") }?.let(::hash)
+    }
     private val volatile = setOf("up", "down", "totalUp", "totalDown", "onlineAt", "createdAt")
     private fun checks(o: JSONObject) = JSONObject().apply {
         o.keys().forEach { key -> if (key !in volatile && !(key == "id" && o.optLong("id") == 0L)) put(key, hash(o.opt(key))) }
@@ -24,7 +31,15 @@ object SaveEvidence {
         val delete = action in setOf("del", "delbulk")
         val items = if (payload is JSONArray) (0 until payload.length()).map { payload.get(it) } else listOf(requireNotNull(payload))
         val entries = items.map { value ->
-            if (delete) {
+            if (collection == "clients" && action in linkActions) {
+                val id = (value as Number).toLong()
+                val row = current.single { it.optLong("id") == id }
+                val mode = row.getString("subscriptionMode")
+                require(when (action) { "migrateLink" -> mode == "legacy"; "disableLegacy" -> mode == "transition"; else -> mode in setOf("transition","token") })
+                val entry = jo("key" to "id", "value" to id, "checks" to jo("subscriptionMode" to hash(if (action == "migrateLink") "transition" else "token")))
+                if (action == "rotateLink") entry.put("oldTokenHash", requireNotNull(linkTokenHash(row)) { "Refresh the client: no token-based subscription URL was returned." })
+                entry
+            } else if (delete) {
                 val key = if (value is Number) "id" else "tag"
                 jo("key" to key, "value" to value, "delete" to true)
             } else {
@@ -47,7 +62,8 @@ object SaveEvidence {
         val rows = (current as? JSONArray)?.objList() ?: return false
         return entries.all { entry ->
             val found = rows.filter { sameId(it,entry.getString("key"),entry.get("value")) }
-            if (entry.optBoolean("delete")) found.isEmpty() else found.size == 1 && matchesChecks(entry.getJSONObject("checks"),found.single())
+            if (entry.optBoolean("delete")) found.isEmpty() else found.size == 1 && matchesChecks(entry.getJSONObject("checks"),found.single()) &&
+                (!entry.has("oldTokenHash") || linkTokenHash(found.single())?.let { it != entry.getString("oldTokenHash") } == true)
         }
     }
     fun reviewBefore(receipt: JSONObject, before: Any?): Any? {

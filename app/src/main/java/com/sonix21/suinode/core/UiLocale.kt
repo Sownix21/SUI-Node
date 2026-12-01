@@ -5,6 +5,23 @@ import com.sonix21.suinode.APP
 /** Lightweight runtime localization for the Compose-first UI. */
 object UiLocale {
     private val fa = mapOf(
+        "Concurrent IP limit" to "سقف آی‌پی‌های هم‌زمان",
+        "Connection limit" to "سقف اتصال‌های هم‌زمان",
+        "Monthly billing reset" to "بازنشانی در روز مشخصی از ماه",
+        "Billing day" to "روز بازنشانی ماهانه",
+        "Live speed" to "سرعت لحظه‌ای",
+        "Subscriber dashboard theme" to "پوستهٔ داشبورد مشترک",
+        "Confirm working listener" to "تأیید نشانی جدید پنل",
+        "Copy subscriber dashboard" to "کپی نشانی داشبورد مشترک",
+        "Migrate subscription link" to "مهاجرت به لینک توکن‌دار",
+        "Rotate subscription link" to "تعویض لینک اشتراک",
+        "Disable legacy link" to "غیرفعال‌کردن لینک قدیمی",
+        "Process match" to "شرط فرایند",
+        "route address" to "محدوده‌های مسیریابی",
+        "route exclude address" to "محدوده‌های مستثنا از مسیریابی",
+        "udp mapping" to "نگاشت UDP",
+        "udp filtering" to "پالایش UDP",
+        "A slash in the gRPC service name may prevent clients from connecting." to "وجود ممیز در نام سرویس gRPC ممکن است مانع اتصال کاربران شود.",
         "Last online" to "آخرین اتصال",
         "Not recorded" to "ثبت نشده",
         "Enable inbound" to "فعال‌کردن ورودی",

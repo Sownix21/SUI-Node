@@ -12,6 +12,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
@@ -60,7 +61,16 @@ fun LogsScreen(nav: NavController) {
 @Composable
 fun TrafficChartScreen(nav: NavController, resource: String, tag: String, title: String) {
     val session = useSession()
+    val fork by session.client.fork.collectAsState()
+    var live by remember(session, tag, resource) { mutableStateOf(false) }
     var hours by remember { mutableStateOf(24L) }
+    if (fork == true && live) {
+        PageScaffold(title, nav, subtitle = "$resource · $tag") {
+            SwitchRow("Live speed", true, { live = it })
+            LiveSpeed(session, resource, tag)
+        }
+        return
+    }
     val request = rememberReadRequest(session, resource, tag, hours) {
         val e = session.client.get("stats", mapOf("resource" to if (resource == "client") "user" else resource, "tag" to tag, "limit" to hours.toString()))
         if (!e.success) throw Exception(e.msg)
@@ -72,6 +82,7 @@ fun TrafficChartScreen(nav: NavController, resource: String, tag: String, title:
     val down = remember(payload) { (0 until count).map { stats?.optJSONArray(it.toString())?.optLong(1)?.toFloat() ?: 0f } }
     val g = LocalGlass.current
     PageScaffold(title, nav, subtitle = "$resource · $tag", busy = request.busy && request.value != null, actions = { IconGhostButton(Icons.Filled.Refresh, { request.refresh() }, contentDesc = "Refresh") }) {
+        if (fork == true) SwitchRow("Live speed", false, { live = it })
         if (request.value == null) {
             RequestState(if (request.error == null) "Loading details" else "Details unavailable",
                 "Fetching the latest information from your panel.", error = request.error, onRetry = { request.refresh() })
@@ -88,6 +99,43 @@ fun TrafficChartScreen(nav: NavController, resource: String, tag: String, title:
                     Text("Download ${Fmt.size((0 until count).sumOf { stats?.optJSONArray(it.toString())?.optLong(1) ?: 0L })}", color = g.green, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LiveSpeed(session: com.sonix21.suinode.data.PanelSession, resource: String, tag: String) {
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    var points by remember { mutableStateOf(emptyList<Pair<Long,Long>>()) }
+    var message by remember { mutableStateOf("Waiting for two samples…") }
+    LaunchedEffect(session, lifecycle, resource, tag) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            var previous: JSONObject? = null
+            points = emptyList()
+            while (true) {
+                try {
+                    val response = session.client.get("stats",mapOf("resource" to (if(resource == "client") "user" else resource),"tag" to tag,"mode" to "speed"))
+                    val sample = response.objObj().takeIf { response.success }
+                    val old = previous
+                    if (old != null && sample != null && old.getString("epoch") == sample.getString("epoch") &&
+                        sample.getLong("elapsedMs") > old.getLong("elapsedMs") && listOf("up","down").all { sample.getLong(it) >= old.getLong(it) }) {
+                        val dt = (sample.getLong("elapsedMs") - old.getLong("elapsedMs")) / 1000.0
+                        fun rate(key: String) = ((sample.getLong(key) - old.getLong(key)) / dt).toLong()
+                        points = points.takeLast(59) + (rate("up") to rate("down"))
+                    } else { points = emptyList(); message = if (sample != null) "Waiting for two samples…" else "Live speed unavailable" }
+                    previous = sample
+                } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+                catch (_: Exception) { previous = null; points = emptyList(); message = "Live speed unavailable" }
+                kotlinx.coroutines.delay(3000L)
+            }
+        }
+    }
+    GlassCard(contentPadding = 14.dp) {
+        val last = points.lastOrNull()
+        if (last == null) Text(message) else {
+            Text("↑ " + Fmt.size(last.first) + "/s    ↓ " + Fmt.size(last.second) + "/s")
+            LineChart(listOf(points.map { it.first.toFloat() } to LocalGlass.current.orange,
+                points.map { it.second.toFloat() } to LocalGlass.current.green), Modifier.fillMaxWidth().height(180.dp))
         }
     }
 }

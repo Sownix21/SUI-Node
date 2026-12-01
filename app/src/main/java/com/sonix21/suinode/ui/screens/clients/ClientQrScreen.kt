@@ -55,16 +55,27 @@ fun ClientQrScreen(nav: NavController, id: Long) {
 
     var client by remember { mutableStateOf<JSONObject?>(null) }
     var tab by remember { mutableIntStateOf(0) }
+    var changeLink by remember { mutableStateOf<String?>(null) }
 
     var loadAttempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(id, loadAttempt) {
-        runner.go { client = session.fetchRecord("clients", id) }
+        runner.go { client = session.fetchRecord("clients", id, forSharing = true) }
     }
     if (client == null) {
         com.sonix21.suinode.ui.screens.RecordLoadingPage("Client share", nav, runner) { loadAttempt++ }
         return
     }
 
+    changeLink?.let { action ->
+        ConfirmDialog("Change subscription link", when (action) {
+            "rotateLink" -> "Replace the subscription and dashboard links? Existing links will stop working."
+            "disableLegacy" -> "Disable the old name-based subscription URL?"
+            else -> "Create a token-based subscription link? The old link will remain valid until disabled."
+        }, confirmText = "Confirm", onConfirm = { runner.go {
+            try { session.save("clients", action, id).getOrThrow() }
+            finally { client = null; loadAttempt++ }
+        } }, onDismiss = { changeLink = null })
+    }
     fun copy(text: String) {
         clipboard.setText(AnnotatedString(text))
         ToastBus.show("copied")
@@ -81,15 +92,33 @@ fun ClientQrScreen(nav: NavController, id: Long) {
             if (tab == 0) {
                 val subUri = session.data.collectAsState().value.subURI.trimEnd('/')
                 val name = c.optString("name")
+                val fork = session.client.fork.collectAsState().value == true
+                val url = c.optStringOrNull("subscriptionURL")?.takeIf { it.isNotBlank() }
+                    ?: if (!fork) Panel168.subscriptionUrl(subUri, name) else {
+                        Text("Subscription URL unavailable. Refresh the client before sharing.")
+                        return@Column
+                    }
                 val subs = listOf(
-                    "Subscription" to Panel168.subscriptionUrl(subUri, name),
-                    "JSON format" to Panel168.subscriptionUrl(subUri, name, "json"),
-                    "Clash format" to Panel168.subscriptionUrl(subUri, name, "clash"),
+                    "Subscription" to url,
+                    "JSON format" to "$url?format=json",
+                    "Clash format" to "$url?format=clash",
                 )
                 Column(
                     Modifier.scrollableColumn(),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
+                    if (fork) {
+                        c.optStringOrNull("portalURL")?.takeIf { it.isNotBlank() }?.let { portal ->
+                            GhostButton("Copy subscriber dashboard") { copy(portal) }
+                        }
+                        if (!session.panel.readOnly) when (c.optString("subscriptionMode")) {
+                            "legacy" -> GhostButton("Migrate subscription link") { changeLink = "migrateLink" }
+                            "transition", "token" -> {
+                                GhostButton("Rotate subscription link") { changeLink = "rotateLink" }
+                                if (c.optString("subscriptionMode") == "transition") GhostButton("Disable legacy link") { changeLink = "disableLegacy" }
+                            }
+                        }
+                    }
                     subs.forEach { (label, url) ->
                         GlassCard(contentPadding = 12.dp, onClick = { copy(url) }) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -102,9 +131,9 @@ fun ClientQrScreen(nav: NavController, id: Long) {
                     }
                     // App import deep links are scan-only; ordinary subscription URLs above remain copyable.
                     val deepLink = "sing-box://import-remote-profile?url=" +
-                        java.net.URLEncoder.encode(Panel168.subscriptionUrl(subUri, name, "json"), "UTF-8") + "#" +
+                        java.net.URLEncoder.encode("$url?format=json", "UTF-8") + "#" +
                         java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20")
-                    listOf("Happ import" to Panel168.happImport(subUri, name), "SING-BOX import" to deepLink)
+                    listOf("Happ import" to "happ://add/$url?format=happ", "SING-BOX import" to deepLink)
                         .forEach { (label, uri) ->
                             GlassCard(contentPadding = 12.dp) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {

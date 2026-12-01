@@ -14,8 +14,8 @@ object Panel161 {
         "subEncode", "subShowInfo", "subURI", "subJsonExt", "subClashExt", "subCustomHeaders", "subRemarkPrefix",
         "subClashNoDefGrp", "subClashSprtAll", "subClashUdp", "globalReset",
     )
-    fun settingsPayload(value: JSONObject): JSONObject = JSONObject().apply {
-        value.keys().forEach { key -> if (key in writableSettings) {
+    fun settingsPayload(value: JSONObject, fork: Boolean = false): JSONObject = JSONObject().apply {
+        value.keys().forEach { key -> if (key in writableSettings || (fork && key == "subDashboardTheme")) {
             val setting = value.get(key)
             require(setting is String) { "Panel setting $key must be a string" }
             put(key, setting)

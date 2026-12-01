@@ -18,8 +18,8 @@ object SaveGuard {
     val review = MutableStateFlow<SaveReview?>(null)
     private val mutex = Mutex()
     fun init(context: Context) { store = PanelStore(context.applicationContext) }
-    private suspend fun read(api: SuiClient, collection: String, ids: List<Long> = emptyList()): Any {
-        val response = api.get(collection, if (ids.isEmpty()) emptyMap() else mapOf("id" to ids.joinToString(",")))
+    private suspend fun read(api: SuiClient, collection: String, ids: List<Long> = emptyList(), share: Boolean = false): Any {
+        val response = api.get(collection, (if (ids.isEmpty()) emptyMap() else mapOf("id" to ids.joinToString(","))) + if (share) mapOf("subscription" to "1") else emptyMap())
         if (!response.success) throw IOException(response.msg)
         val body = response.objObj() ?: throw IOException("Invalid APIv2 save verification response")
         if (collection == "settings") return body
@@ -32,7 +32,7 @@ object SaveGuard {
         if (collection !in setOf("clients","inbounds")) return read(api,collection)
         val entries = receipt.optJSONArray("entries")?.objList().orEmpty()
         val ids = entries.filter { it.optString("key") == "id" }.map { it.getLong("value") }
-        if (ids.size == entries.size && ids.isNotEmpty()) return read(api,collection,ids)
+        if (ids.size == entries.size && ids.isNotEmpty()) return read(api,collection,ids,receipt.optString("action") in SaveEvidence.linkActions)
         val summary = read(api,collection) as? JSONArray ?: throw IOException("Invalid collection")
         val found = summary.objList().filter { row -> entries.any { row.opt(it.optString("key"))?.toString() == it.opt("value")?.toString() } }
         return if (found.isEmpty()) summary else read(api,collection,found.map { it.getLong("id") })
@@ -62,11 +62,17 @@ object SaveGuard {
             val payload = JSONTokener(requireNotNull(fields["data"])).nextValue()
             val values = if (payload is JSONArray) payload.objList() else listOfNotNull(payload as? JSONObject)
             val ids = if (collection in setOf("clients","inbounds") && action in setOf("edit","editbulk")) values.map { it.optLong("id") }.filter { it > 0 } else emptyList()
-            val before = read(api,collection,ids)
+            val link = collection == "clients" && action in SaveEvidence.linkActions
+            val readIds = if (link) listOf((payload as Number).toLong()) else ids
+            val before = read(api,collection,readIds,link)
             val receipt = SaveEvidence.build(collection,action,payload,before).put("requestHash",requestHash)
             val selectedBefore = SaveEvidence.reviewBefore(receipt,before)
             val beforeHash = SaveEvidence.hash(SaveEvidence.stable(selectedBefore))
-            val lines = SaveEvidence.diff(selectedBefore,if(action in setOf("del","delbulk")) null else payload) +
+            val lines = if (link) listOf(when (action) {
+                "rotateLink" -> "Replace the subscription and dashboard links for client #$payload."
+                "migrateLink" -> "Create a token-based subscription for client #$payload. The legacy link stays valid."
+                else -> "Retire the legacy subscription link for client #$payload."
+            }) else SaveEvidence.diff(selectedBefore,if(action in setOf("del","delbulk")) null else payload) +
                 listOfNotNull(fields["initUsers"]?.takeIf { it.isNotBlank() }?.let { users ->
                     val ids = users.split(',').mapNotNull { it.trim().toLongOrNull() }
                     "Initialize inbound users: ${ids.size} selected client IDs (${ids.joinToString(", ")})"
@@ -78,7 +84,7 @@ object SaveGuard {
                 try { check(request.decision.await()) { "Save cancelled. Nothing was sent to the panel." } }
                 finally { if (review.value === request) review.value = null }
                 // Check again after the user has spent time reviewing. This is not server-side CAS.
-                val refreshed = read(api,collection,ids)
+                val refreshed = read(api,collection,readIds,link)
                 if(action in setOf("new","addbulk")) SaveEvidence.build(collection,action,payload,refreshed)
                 check(beforeHash == SaveEvidence.hash(SaveEvidence.stable(SaveEvidence.reviewBefore(receipt,refreshed)))) {
                     "Panel data changed during review. Refresh the editor and review again."

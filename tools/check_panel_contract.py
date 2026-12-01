@@ -26,6 +26,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("backend", type=Path)
     parser.add_argument("--frontend", type=Path, help="Also compare frontend protocol selectors")
+    parser.add_argument("--fork", action="store_true", help="Check the xS-UI-only gated actions and setting")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     kotlin = root / "app/src/main/java/com/sonix21/suinode"
@@ -36,12 +37,16 @@ def main():
         body = capture(rf"func \(a \*APIv2Handler\) {method}Handler\([^\n]*\) \{{(.*?)(?=\nfunc |\Z)", handler)
         expected = set(re.findall(r'"([A-Za-z0-9]+)"', " ".join(re.findall(r"case ([^:]+):", body))))
         actual = set(re.findall(r'"([A-Za-z0-9]+)"', capture(rf"val {method.upper()}_ACTIONS = setOf\((.*?)\)", transport)))
+        if args.fork:
+            actual.add(capture(rf'fun can{method.capitalize()}\(.*?fork\.value == true && action == "([^"]+)"', transport))
         compare(f"APIv2 {method.upper()}", expected, actual)
     settings = (args.backend / "service/setting.go").read_text(encoding="utf-8")
     defaults = set(re.findall(r'"(\w+)"\s*:', capture(r"var defaultValueMap = map\[string\]string\{(.*?)\n\}", settings)))
     app_settings = (kotlin / "core/Panel161.kt").read_text(encoding="utf-8")
     protected = set(re.findall(r'"(\w+)"', capture(r"val protectedSettings = setOf\((.*?)\)", app_settings)))
     actual = set(re.findall(r'"(\w+)"', capture(r"val writableSettings = setOf\((.*?)\)", app_settings)))
+    if args.fork:
+        actual.add(capture(r'fork && key == "([^"]+)"', app_settings))
     compare("Writable settings", defaults - protected, actual)
     if args.frontend:
         registries = [

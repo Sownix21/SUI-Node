@@ -363,11 +363,18 @@ private fun TuicCard(j: J) {
 
 @Composable
 private fun AnyTlsCard(j: J) {
-    var text by androidx.compose.runtime.remember {
-        androidx.compose.runtime.mutableStateOf((j.arr("padding_scheme")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).takeIf(String::isNotEmpty) } } ?: defaultPadding()).joinToString("\n"))
-    }
+    var text by remember(j.o) { mutableStateOf(j.strs("padding_scheme").joinToString("\n")) }
+    val lines = j.strs("padding_scheme")
     GlassCard(contentPadding = 14.dp) {
         SectionHeader("AnyTLS")
+        Text("Padding: " + paddingMode(lines))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GhostButton("Default") { text = ""; j.remove("padding_scheme") }
+            GhostButton("Random") {
+                val generated = randomPadding()
+                text = generated.joinToString("\n"); j["padding_scheme"] = jarr(generated)
+            }
+        }
         Spacer(Modifier.height(8.dp))
         GlassTextField(
             "Padding scheme (one per line)", text,
@@ -381,6 +388,34 @@ private fun AnyTlsCard(j: J) {
     }
 }
 
+private val paddingRange = Regex("""(\d+)-(\d+)""")
+private fun bound(n: Int, pct: Int) = (((n * (100 + pct) / 100 + 5) / 10) * 10).coerceAtLeast(10)
+internal fun randomPadding(): List<String> = defaultPadding().map { line ->
+    paddingRange.replace(line) { m ->
+        val (a,b) = m.destructured; val lo = a.toInt(); val hi = b.toInt()
+        if (lo == hi) m.value else {
+            val start = bound(lo, kotlin.random.Random.nextInt(-20,21))
+            val end = bound(hi, kotlin.random.Random.nextInt(-20,21)).coerceAtLeast(start + maxOf(40,(hi-lo)/4)).coerceAtMost(1400)
+            "$start-$end"
+        }
+    }
+}
+internal fun paddingMode(lines: List<String>): String {
+    val base = defaultPadding()
+    if (lines.isEmpty() || lines == base) return "Default"
+    if (lines.size != base.size) return "Custom"
+    return if (base.zip(lines).all { (expected, actual) ->
+        paddingRange.replace(expected, "#") == paddingRange.replace(actual, "#") &&
+            paddingRange.findAll(expected).zip(paddingRange.findAll(actual)).all { (a,b) ->
+                val lo = a.groupValues[1].toInt(); val hi = a.groupValues[2].toInt()
+                val start = b.groupValues[1].toIntOrNull(); val end = b.groupValues[2].toIntOrNull()
+                if (lo == hi) a.value == b.value else start != null && end != null &&
+                    start in bound(lo,-20)..bound(lo,20) && start % 10 == 0 && end % 10 == 0 &&
+                    end in (start + maxOf(40,(hi-lo)/4))..1400 &&
+                    (end in bound(hi,-20)..bound(hi,20) || end == start + maxOf(40,(hi-lo)/4))
+            }
+    }) "Random" else "Custom"
+}
 private fun defaultPadding(): List<String> = listOf(
     "stop=8", "0=30-30", "1=100-400",
     "2=400-500,c,500-1000,c,500-1000,c,500-1000,c,500-1000",
@@ -391,6 +426,7 @@ private fun defaultPadding(): List<String> = listOf(
 
 @Composable
 private fun TunCard(j: J) {
+    val fork = com.sonix21.suinode.ui.screens.useSession().client.fork.collectAsState().value == true
     GlassCard(contentPadding = 14.dp) {
         SectionHeader("Tun")
         Spacer(Modifier.height(8.dp))
@@ -407,16 +443,24 @@ private fun TunCard(j: J) {
                 label = "Stack",
                 value = j.str("stack"),
                 options = listOf(Opt("system", "system"), Opt("gvisor", "gvisor"), Opt("mixed", "mixed")),
-                onChange = { j.setStr("stack", it ?: "system") },
+                onChange = { j.setStr("stack", it ?: "system"); if (!fork && it != "gvisor") j.remove("endpoint_independent_nat") },
                 clearable = false,
             )
-            SwitchRow("Independent NAT", j.bool("endpoint_independent_nat"),
+            if (fork) for (field in listOf("udp_mapping","udp_filtering")) {
+                SelectField(field.replace('_',' '), j.optStringOrNull(field),
+                    listOf("endpoint_independent","address_dependent","address_and_port_dependent").map { Opt(it,it) },
+                    onChange = { j.setStr(field,it) })
+            }
+            if (!fork && j.str("stack") == "gvisor") SwitchRow("Independent NAT", j.bool("endpoint_independent_nat"),
                 { j.setBool("endpoint_independent_nat", it, onlyTrue = true) })
             SwitchRow("Auto route", j.bool("auto_route"), { on ->
                 j.o.put("auto_route", on)
+                if (!on) { j.remove("route_address"); j.remove("route_exclude_address") }
                 if (!on) { j.o.remove("auto_redirect"); j.o.remove("strict_route"); j.o.remove("exclude_mptcp"); j.o.remove("auto_redirect_iproute2_fallback_rule_index") }
             })
             if (j.bool("auto_route")) {
+                for (field in listOf("route_address","route_exclude_address"))
+                    com.sonix21.suinode.ui.screens.shared.CsvField(field.replace('_',' '), j.strs(field), { j.setStrs(field,it) }, hint = "10.0.0.0/8")
                 SwitchRow("Auto redirect", j.bool("auto_redirect"), { j.setBool("auto_redirect", it, onlyTrue = true) })
                 SwitchRow("Strict route", j.bool("strict_route"), { j.setBool("strict_route", it, onlyTrue = true) })
                 if (j.bool("auto_route") && j.bool("auto_redirect")) {
