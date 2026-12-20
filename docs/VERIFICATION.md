@@ -1,4 +1,34 @@
-# Release verification — 2.7.0 (13)
+# Release verification — 2.8.0 (14)
+
+The supplied backends identify themselves as **s-ui 1.6.12** and **xS-UI 1.3.2**.
+Both reference sing-box 1.14.10. The source checks include the two xS-UI GET
+routes handled before the main action switch.
+
+| Registry | s-ui | xS-UI |
+| --- | ---: | ---: |
+| APIv2 GET | 19 | 22 |
+| APIv2 POST | 11 | 13 |
+| Writable settings | 32 | 33 |
+
+Both bundled frontends matched the app's inbound (19), outbound (19), DNS (13),
+service (6) and endpoint (6) types and the OpenVPN cipher and digest lists.
+
+**187 JVM tests passed across 25 suites**, with no errors, failures or skips.
+Local HTTP fixtures cover the fork-only plan and device routes, numeric JSON for
+device removal, change-log clearing and string-valued settings. Regression tests
+also cover disabled clones and address overrides, plan timing, profile import,
+static-key mode and excluding the server private key from client exports.
+The Persian README rendered with nine RTL headings, three tables and LTR addresses.
+
+Debug and release lint each reported zero errors and nine warnings (eight library
+update advisories and one Kotlin extension suggestion). No lint checks were disabled.
+
+This is not live-panel acceptance. Before distribution, use disposable profiles
+to test writing changes on both panels, device removal, subscription policy,
+OpenVPN interoperability and chart interaction on a signed Android build.
+No live panel was modified or signed package produced for this verification.
+
+## Historical verification — 2.7.0 (13)
 
 Source snapshots checked December 2, 2026: official **s-ui 1.6.9** and
 **xS-UI 1.0.5** (versions from each backend's `config/version`).

@@ -11,6 +11,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
@@ -42,8 +43,8 @@ data class CheckResult(val ok: Boolean?, val delay: Long?, val error: String?) {
 class SuiClient(private val panel: Panel) {
     // Capability state belongs to this connection, never to a hostname or version range.
     val fork = kotlinx.coroutines.flow.MutableStateFlow<Boolean?>(null)
-    private fun canGet(action: String) = action in GET_ACTIONS || (fork.value == true && action == "listenerTrial")
-    private fun canPost(action: String) = action in POST_ACTIONS || (fork.value == true && action == "confirmListener")
+    private fun canGet(action: String) = action in GET_ACTIONS || (fork.value == true && action in FORK_GET)
+    private fun canPost(action: String) = action in POST_ACTIONS || (fork.value == true && action in FORK_POST)
     private val base = Urls.apiBase(panel.url)
     private val clients = HashMap<Boolean, OkHttpClient>()
 
@@ -153,10 +154,16 @@ class SuiClient(private val panel: Panel) {
     suspend fun postForm(action: String, fields: Map<String, String?>): Envelope {
         check(!panel.readOnly) { "Read-only safety mode is enabled. Disable it in this panel's local profile before making changes." }
         require(canPost(action)) { "Unsupported APIv2 POST: $action" }
+        if (action == "save" && fields["action"] in PanelForkActions) require(fork.value == true && fields["object"] == "clients") { "This action requires xS-UI" }
         val settingsSave = action == "save" && fields["object"] == "settings"
         val requestFields = if (settingsSave) fields + ("data" to Panel161.settingsPayload(
             JSONObject(requireNotNull(fields["data"]) { "Settings data is required" }), fork.value == true).toString()) else fields
-        val form: RequestBody = FormBody.Builder().apply {
+        val form: RequestBody = if (action == "forgetDevice") {
+            val client = requireNotNull(fields["client"]?.toLongOrNull()?.takeIf { it > 0 })
+            val device = requireNotNull(fields["device"]?.toLongOrNull()?.takeIf { it > 0 })
+            JSONObject().put("Client", client).put("Device", device).toString()
+                .toRequestBody("application/json".toMediaType())
+        } else FormBody.Builder().apply {
             for ((k, v) in requestFields) if (v != null) add(k, v)
         }.build()
         val httpUrl = url(action).toHttpUrlOrNull() ?: throw IOException("bad url")
@@ -296,6 +303,9 @@ class SuiClient(private val panel: Panel) {
         const val TOKEN_HEADER = "Token"
         val GET_ACTIONS = setOf("load", "inbounds", "outbounds", "endpoints", "services", "tls", "clients",
             "config", "users", "settings", "stats", "status", "onlines", "sessions", "logs", "changes", "keypairs", "getdb", "checkOutbound")
-        val POST_ACTIONS = setOf("save", "restartApp", "restartSb", "maintenance", "resetTraffic", "linkConvert", "subConvert", "importdb", "getCertPing", "closeSessions")
+        private val PanelForkActions = com.sonix21.suinode.core.SaveEvidence.linkActions + "setLimits"
+        private val FORK_GET = setOf("listenerTrial", "plans", "devices")
+        private val FORK_POST = setOf("confirmListener", "forgetDevice")
+        val POST_ACTIONS = setOf("delChanges", "save", "restartApp", "restartSb", "maintenance", "resetTraffic", "linkConvert", "subConvert", "importdb", "getCertPing", "closeSessions")
     }
 }

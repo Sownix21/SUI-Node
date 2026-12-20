@@ -36,8 +36,8 @@ android {
     applicationId = "com.sonix21.suinode"
     minSdk = 26
     targetSdk = 36
-    versionCode = 13
-    versionName = "2.7.0"
+    versionCode = 14
+    versionName = "2.8.0"
   }
 
   signingConfigs {
@@ -86,6 +86,7 @@ dependencies {
   implementation(libs.androidx.work.runtime.ktx)
   implementation(libs.okhttp)
   implementation(libs.zxing.core)
+  implementation(libs.bcprov)
   implementation(libs.snakeyaml.engine)
   implementation(libs.androidx.biometric)
   // Legacy Fragment (pulled by Biometric) rejects modern Activity Result request codes.

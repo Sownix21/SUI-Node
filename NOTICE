@@ -32,6 +32,12 @@ notices. Their declarations are in app/build.gradle.kts and
 gradle/libs.versions.toml. This acknowledgment is not a complete inventory
 of dependency licenses and adds no restrictions to GPLv3.
 
+xS-UI panel and frontend: Sownix21 and contributors
+https://github.com/Sownix21/xS-UI
+
+WireGuard public key derivation uses the Bouncy Castle lightweight API.
+See app/src/main/assets/licenses/bcprov.txt for its license.
+
 GitHub logo
 -----------
 Vector sourced from Simple Icons (CC0):

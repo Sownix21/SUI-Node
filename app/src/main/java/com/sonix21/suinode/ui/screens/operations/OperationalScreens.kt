@@ -90,11 +90,21 @@ fun TrafficChartScreen(nav: NavController, resource: String, tag: String, title:
         }
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ReadError(request)
-            SelectField("Range", hours, listOf(1L,6L,12L,24L,72L,168L,720L).map { Opt(if (it < 24) "$it hours" else "${it/24} days", it) }, { hours = it ?: 24 }, clearable = false)
+            SelectField("Range", hours, listOf(1L,6L,12L,24L,72L,168L,720L).map { Opt(when (it) {
+                1L -> "1 hour"
+                24L -> "1 day"
+                else -> if (it < 24) "$it hours" else "${it/24} days"
+            }, it) }, { hours = it ?: 24 }, clearable = false)
             GlassCard(modifier = Modifier.fillMaxWidth(), contentPadding = 14.dp) {
                 SectionHeader("Traffic")
-                LineChart(listOf(up to g.orange, down to g.green), Modifier.fillMaxWidth().height(210.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                LineChart(listOf(up to g.orange, down to g.green), Modifier.fillMaxWidth().height(210.dp),
+                    labels = listOf("Upload", "Download"), unit = "bytes",
+                    times = if (payload != null && payload.optLong("startTime") > 0 && payload.optLong("bucketSpan") > 0)
+                        List(count) { payload.optLong("startTime") + it * payload.optLong("bucketSpan") } else emptyList())
+                payload?.optLong("bucketSpan")?.takeIf { it > 0 }?.let {
+                    Text("Bytes per $it s interval · Total for range", fontSize = 11.sp, color = g.textDim)
+                }
+                Column(Modifier.fillMaxWidth()) {
                     Text("Upload ${Fmt.size((0 until count).sumOf { stats?.optJSONArray(it.toString())?.optLong(0) ?: 0L })}", color = g.orange, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     Text("Download ${Fmt.size((0 until count).sumOf { stats?.optJSONArray(it.toString())?.optLong(1) ?: 0L })}", color = g.green, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
@@ -106,6 +116,7 @@ fun TrafficChartScreen(nav: NavController, resource: String, tag: String, title:
 @Composable
 private fun LiveSpeed(session: com.sonix21.suinode.data.PanelSession, resource: String, tag: String) {
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    var times by remember { mutableStateOf(emptyList<Long>()) }
     var points by remember { mutableStateOf(emptyList<Pair<Long,Long>>()) }
     var message by remember { mutableStateOf("Waiting for two samples…") }
     LaunchedEffect(session, lifecycle, resource, tag) {
@@ -121,6 +132,7 @@ private fun LiveSpeed(session: com.sonix21.suinode.data.PanelSession, resource: 
                         sample.getLong("elapsedMs") > old.getLong("elapsedMs") && listOf("up","down").all { sample.getLong(it) >= old.getLong(it) }) {
                         val dt = (sample.getLong("elapsedMs") - old.getLong("elapsedMs")) / 1000.0
                         fun rate(key: String) = ((sample.getLong(key) - old.getLong(key)) / dt).toLong()
+                        times = times.takeLast(points.size.coerceAtMost(59)) + System.currentTimeMillis() / 1000
                         points = points.takeLast(59) + (rate("up") to rate("down"))
                     } else { points = emptyList(); message = if (sample != null) "Waiting for two samples…" else "Live speed unavailable" }
                     previous = sample
@@ -135,7 +147,8 @@ private fun LiveSpeed(session: com.sonix21.suinode.data.PanelSession, resource: 
         if (last == null) Text(message) else {
             Text("↑ " + Fmt.size(last.first) + "/s    ↓ " + Fmt.size(last.second) + "/s")
             LineChart(listOf(points.map { it.first.toFloat() } to LocalGlass.current.orange,
-                points.map { it.second.toFloat() } to LocalGlass.current.green), Modifier.fillMaxWidth().height(180.dp))
+                points.map { it.second.toFloat() } to LocalGlass.current.green), Modifier.fillMaxWidth().height(180.dp),
+                labels = listOf("Upload", "Download"), unit = "rate", times = times)
         }
     }
 }
@@ -177,6 +190,8 @@ fun RulesetEditorScreen(nav: NavController, tag: String?) {
 @Composable
 fun AdminsScreen(nav: NavController) {
     val session = useSession()
+    val runner = rememberRunner()
+    var clear by remember { mutableStateOf(false) }
     var actor by remember { mutableStateOf<String?>(null) }
     var count by remember { mutableStateOf(50L) }
     val request = rememberReadRequest(session, actor, count) {
@@ -186,6 +201,12 @@ fun AdminsScreen(nav: NavController) {
         if (!c.success) throw Exception(c.msg)
         (u.objArr()?.objList() ?: emptyList()) to (c.objArr()?.objList() ?: emptyList())
     }
+    if (clear) ConfirmDialog("Clear change history", "Permanently delete the entire panel change log, including entries outside the current filter?",
+        confirmText = "Clear all", onConfirm = { runner.go {
+            val result = session.client.postForm("delChanges", emptyMap())
+            if (!result.success) throw java.io.IOException(result.msg)
+            request.refresh()
+        } }, onDismiss = { clear = false })
     val users = request.value?.first.orEmpty()
     val changes = request.value?.second.orEmpty()
     PageScaffold("Activity", nav, subtitle = "Administrators and change history", busy = request.busy && request.value != null,
@@ -205,6 +226,7 @@ fun AdminsScreen(nav: NavController) {
                 Text(u.optString("lastLogin").ifBlank { "Never logged in" }, color = LocalGlass.current.textDim, fontSize = 12.sp)
             } }
             SectionHeader("Recent changes")
+            if (!session.panel.readOnly && !runner.busy) GhostButton("Clear all change history") { clear = true }
             SelectField("Administrator", actor, users.map { Opt(it.optString("username"), it.optString("username")) }, onChange = { actor = it })
             SelectField("Count", count, listOf(20L,50L,100L,200L).map { Opt(it.toString(),it) }, onChange = { count = it ?: 50L }, clearable = false)
             if (changes.isEmpty()) Text("No changes for this selection.", color = LocalGlass.current.textDim)

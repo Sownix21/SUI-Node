@@ -190,7 +190,6 @@ fun ServiceEditorScreen(nav: NavController, id: Long) {
             when (type) {
                 "derp" -> DerpFields(j, session)
                 "ssm-api" -> SsmApiFields(j, session)
-                "ocm", "ccm" -> MultiplexerFields(j, session)
                 "api" -> CoreApiFields(j, session)
                 "oom-killer" -> OomKillerFields(j)
                 "hysteria-realm" -> RealmServiceFields(j)
@@ -332,53 +331,6 @@ private fun SsmApiFields(j: J, session: com.sonix21.suinode.data.PanelSession) {
             }
             if (rows().isEmpty()) Text("no paths — expose unmanaged shadowsocks inbounds over HTTP API",
                 color = LocalGlass.current.textFaint, fontSize = 11.5.sp)
-        }
-    }
-}
-
-// -------------------------------------------------------------- ocm / ccm
-
-@Composable
-private fun MultiplexerFields(j: J, session: com.sonix21.suinode.data.PanelSession) {
-    val data by session.data.collectAsState()
-    val detourTags = remember(data) { session.outboundTags(data) }
-
-    GlassCard(contentPadding = 14.dp) {
-        SectionHeader(if (j.str("type") == "ccm") "Claude Code Multiplexer" else "OpenAI Codex Multiplexer")
-        Spacer(Modifier.height(8.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            GlassTextField("Credential path", j.str("credential_path"), { j.setStr("credential_path", it) })
-            GlassTextField("Usages path", j.str("usages_path"), { j.setStr("usages_path", it) })
-            if (detourTags.isNotEmpty()) {
-                SelectField(label = "Detour", value = j.str("detour"),
-                    options = (listOf("") + detourTags).map { Opt(it.ifBlank { "none" }, it) },
-                    onChange = { v -> j.setStr("detour", v?.takeIf { it.isNotBlank() }) })
-            }
-            SectionHeader("Users")
-            val users = j.arr("users")
-            if (users != null) {
-                for (i in 0 until users.length()) {
-                    val u = users.optJSONObject(i)?.let(::J) ?: continue
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        GlassTextField("Name", u.str("name"), { v -> u.setStr("name", v, blankRemoves = false) }, Modifier.fillMaxWidth())
-                        GlassTextField("Token", u.str("token"), { v -> u.setStr("token", v, blankRemoves = false) }, modifier = Modifier.fillMaxWidth(), obscure = true)
-                        IconGhostButton(Icons.Rounded.DeleteOutline, {
-                            val nl = org.json.JSONArray()
-                            for (x in 0 until users.length()) if (x != i) nl.put(users.getJSONObject(x))
-                            j.o.put("users", nl)
-                        }, tint = LocalGlass.current.err)
-                    }
-                }
-            }
-            Row {
-                com.sonix21.suinode.ui.glass.GhostButton("+ Add user") {
-                    val cur = j.arr("users") ?: com.sonix21.suinode.core.jarr(emptyList<Nothing>())
-                    val nl = org.json.JSONArray()
-                    for (x in 0 until cur.length()) nl.put(cur.getJSONObject(x))
-                    nl.put(jo("name" to "", "token" to ""))
-                    j.o.put("users", nl)
-                }
-            }
         }
     }
 }

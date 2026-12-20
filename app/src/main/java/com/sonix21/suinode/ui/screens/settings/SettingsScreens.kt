@@ -128,6 +128,16 @@ fun PanelSettingsScreen(nav: NavController) {
                 2 -> SubscriptionFields(o, clash = false)
                 else -> SubscriptionFields(o, clash = true)
             } } }
+            if (tab == 0) {
+                if (j.has("trustedProxies")) {
+                    GlassTextField("Trusted reverse proxies", j.str("trustedProxies"), { j.setStr("trustedProxies", it, false) })
+                    Text("Comma-separated IPs or CIDRs. Only trust proxies you control.", color = LocalGlass.current.textFaint)
+                }
+                if (j.has("changesLog")) {
+                    SwitchRow("Record panel changes", j.bool("changesLog"), { j["changesLog"] = it.toString() })
+                    if (j.bool("changesLog")) StringNumber(j, "changesAge", "Keep changes for days (0 = forever)", 0)
+                }
+            }
             if (tab == 0) Text(UiLocale.text("Global reset: leave empty or use off to disable. Example: 0 0 1 * * resets monthly in the panel time zone. s-ui 1.6.4 validates the schedule and applies changes without restarting; the first reset occurs at the next scheduled boundary. Resets re-enable all clients."), color = LocalGlass.current.textFaint)
             if (tab == 1 && j.has("subCustomHeaders")) GlassCard(contentPadding = 14.dp) {
                 Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {

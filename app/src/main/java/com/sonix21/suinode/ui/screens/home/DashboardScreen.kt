@@ -102,7 +102,8 @@ fun DashboardScreen(nav: NavController) {
                 if ("h-net" in tiles) {
                     Spacer(Modifier.height(12.dp))
                     LineChart(listOf((history["h-net-down"] ?: emptyList()) to g.teal,
-                        (history["h-net-up"] ?: emptyList()) to g.blue), Modifier.fillMaxWidth().height(66.dp))
+                        (history["h-net-up"] ?: emptyList()) to g.blue), Modifier.fillMaxWidth().height(100.dp),
+                        labels = listOf("Download", "Upload"), unit = "rate", times = StatusStore.times.collectAsState().value)
                 }
             }
 
@@ -151,7 +152,7 @@ fun DashboardScreen(nav: NavController) {
             }
             if ("h-cpu" in tiles) ChartCard("Processor history", listOf((history["h-cpu"] ?: emptyList()) to g.teal), 100f)
             if ("h-mem" in tiles) ChartCard("Memory history", listOf((history["h-mem"] ?: emptyList()) to g.blue), 100f)
-            if ("h-dio" in tiles) ChartCard("Disk I/O · MB/s", listOf(
+            if ("h-dio" in tiles) ChartCard("Disk I/O", listOf(
                 (history["h-dio-read"] ?: emptyList()) to g.teal, (history["h-dio-write"] ?: emptyList()) to g.blue))
             if ("i-sys" in tiles && sys != null) GlassCard(Modifier.fillMaxWidth(), contentPadding = 20.dp) {
                 SectionHeader("System details")
@@ -252,7 +253,9 @@ private fun QuickAction(icon: ImageVector, label: String, modifier: Modifier, on
 private fun ChartCard(title: String, series: List<Pair<List<Float>, Color>>, max: Float? = null) {
     GlassCard(Modifier.fillMaxWidth(), contentPadding = 20.dp) {
         SectionHeader(title)
-        LineChart(series, Modifier.fillMaxWidth().padding(top = 16.dp).height(100.dp), max)
+        LineChart(series, Modifier.fillMaxWidth().padding(top = 16.dp).height(116.dp), max,
+            labels = if (max == null) listOf("Read", "Write") else listOf("Usage"),
+            unit = if (max == null) "rate" else "%", times = StatusStore.times.collectAsState().value)
     }
 }
 

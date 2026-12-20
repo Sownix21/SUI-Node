@@ -26,7 +26,7 @@ object EndpointConfig {
         require(mode in setOf("tls", "static_key"))
         o.put("mode", mode)
         if (mode == "static_key") {
-            o.remove("data_ciphers"); o.remove("data_ciphers_fallback")
+            o.remove("users"); o.remove("data_ciphers"); o.remove("data_ciphers_fallback")
         } else o.remove("cipher")
         if (mode == "static_key" && o.optString("cipher") !in Panel167.staticCiphers)
             o.put("cipher", "AES-256-CBC")
@@ -35,7 +35,7 @@ object EndpointConfig {
     /** Prepare a copy, preserving unknown extension options. TLS has no role in static mode. */
     fun payload(o: JSONObject): JSONObject = o.deepCopy().apply {
         remove("tls_id")
-        if (optString("type").startsWith("openvpn-") && optString("mode", "tls") == "static_key") remove("tls")
+        if (optString("type").startsWith("openvpn-") && optString("mode", "tls") == "static_key") { remove("tls"); remove("users") }
         optJSONObject("tls")?.let(::pruneEmpty)
         if (optJSONObject("tls")?.length() == 0) remove("tls")
     }
@@ -64,7 +64,7 @@ object EndpointConfig {
             if ((type == "openvpn-server" || mode == "static_key") && (o.optJSONArray("address")?.length() ?: 0) == 0)
                 return "At least one local address is required"
             if (mode == "static_key") {
-                if (o.optString("static_key_path").isBlank()) return "Static key path is required"
+                if (o.optString("static_key_path").isBlank() && (o.optJSONArray("static_key")?.length() ?: 0) == 0) return "Static key or path is required"
                 if (o.optString("cipher") !in Panel167.staticCiphers) return "Static key mode requires a supported CBC cipher or NONE"
                 if (type == "openvpn-client" && o.optString("peer_address").isBlank() && o.optString("peer_address_ipv6").isBlank())
                     return "Static key mode requires a peer address"

@@ -180,7 +180,7 @@ fun ClientEditorScreen(nav: NavController, id: Long) {
                         }
                         if (dup) { ToastBus.show("duplicate client name"); return@HeaderPrimaryAction }
 
-                        if (listOf("ipLimit", "connectionLimit").any { j.has(it) && j.long(it) !in 0L..4294967295L }) {
+                        if (Panel212.limits.keys.any { j.has(it) && j.long(it) !in 0L..4294967295L }) {
                             ToastBus.show("Limits must be between 0 and 4294967295"); return@HeaderPrimaryAction
                         }
                         val volume = VolumeInput.parse(volumeText)
@@ -214,7 +214,14 @@ fun ClientEditorScreen(nav: NavController, id: Long) {
 
             Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
                 when (tab) {
-                    0 -> BasicsTab(j, id, volumeText) { volumeText = it }
+                    0 -> {
+                        if (session.client.fork.collectAsState().value == true) {
+                            if (id == 0L) PlanChooser { plan ->
+                                obj = Panel212.applyPlan(o, plan, System.currentTimeMillis() / 1000)
+                            } else DeviceManager(id)
+                        }
+                        BasicsTab(j, id, volumeText) { volumeText = it }
+                    }
                     1 -> ConfigTab(j)
                     else -> LinksTab(j)
                 }
@@ -317,9 +324,11 @@ private fun BasicsTab(j: J, id: Long, volumeText: String, onVolumeChange: (Strin
                 subtitle = "periodically reset usage every N days",
             )
             if (session.client.fork.collectAsState().value == true) {
-                for ((field, label) in listOf("ipLimit" to "Concurrent IP limit", "connectionLimit" to "Connection limit")) {
+                for ((field, label) in Panel212.limits) {
                     NumberField(label, j.long(field), hint = "0 = unlimited", onChange = { j[field] = it ?: 0L })
                 }
+                if (j.long("deviceLimit") > 0) SwitchRow("Require device identifier", j.bool("deviceStrict"), { j["deviceStrict"] = it })
+                FormatControls(j)
                 if (j.bool("autoReset")) {
                     SwitchRow("Monthly billing reset", j.int("resetMonthDay") > 0, {
                         j["resetMonthDay"] = if (it) 1 else 0; j["nextReset"] = 0

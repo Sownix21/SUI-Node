@@ -256,6 +256,7 @@ fun EndpointEditorScreen(nav: NavController, id: Long) {
             com.sonix21.suinode.ui.glass.HeaderPrimaryAction(if (id <= 0) "Create endpoint" else "Save changes", loading = runner.busy) {
                     when {
                         j.str("tag").isBlank() -> ToastBus.show("tag is required")
+                        session.data.value.outbounds.any { it.optString("tag") == j.str("tag") } -> ToastBus.show("Tag is already used by an outbound")
                         session.data.value.endpoints.any {
                             it.optString("tag") == j.str("tag") && it.optLongOr("id") != id
                         } -> ToastBus.show("duplicate tag")
@@ -272,6 +273,14 @@ fun EndpointEditorScreen(nav: NavController, id: Long) {
 
             GlassCard(contentPadding = 14.dp) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (id == 0L) ImportProfile { profile ->
+                        val tags = (session.data.value.outbounds + session.data.value.endpoints).map { it.optString("tag") }.toSet()
+                        val base = profile.optString("tag").ifBlank { profile.getString("type") }
+                        var tag = base
+                        var n = 2
+                        while (tag in tags) tag = "$base-${n++}"
+                        obj = profile.put("tag",tag).put("id",0)
+                    }
                     if (id > 0) Text(EndpointConfig.types[type] ?: type, color = g.textDim)
                     else SelectField(
                         label = "Type",
@@ -326,9 +335,8 @@ private fun WireGuardFields(j: J, genKey: suspend () -> Pair<String, String>?, n
                 { v -> ext.o.put("public_key", v) }, modifier = Modifier.weight(1f))
             IconGhostButton(Icons.Filled.Refresh, {
                 runner.go {
-                    val env = session.client.get("keypairs", mapOf("k" to "wireguard", "o" to j.str("private_key")))
-                    if (!env.success) throw Exception(env.msg)
-                    env.objStrList().firstOrNull()?.let { ext.o.put("public_key", it) }
+                    ext["public_key"] = EndpointProfiles.publicKey(j.str("private_key"))
+                    JsonEditSignal.bump()
                 }
             }, contentDesc = "derive public key")
         }

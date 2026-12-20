@@ -59,16 +59,26 @@ object SaveGuard {
             if (!reviewEnabled && !recoveryEnabled) return@withLock send()
             val collection = requireNotNull(fields["object"])
             val action = requireNotNull(fields["action"])
-            val payload = JSONTokener(requireNotNull(fields["data"])).nextValue()
+            val raw = JSONTokener(requireNotNull(fields["data"])).nextValue()
+            // Verify the narrow patch against each selected client, not the entire row.
+            val payload = if (collection == "clients" && action == "setLimits") {
+                val patch = (raw as JSONObject).deepCopy()
+                val ids = patch.getJSONArray("ids").longList()
+                patch.remove("ids")
+                require(ids.isNotEmpty() && patch.length() > 0)
+                jarr(ids.map { patch.deepCopy().put("id", it) })
+            } else raw
             val values = if (payload is JSONArray) payload.objList() else listOfNotNull(payload as? JSONObject)
-            val ids = if (collection in setOf("clients","inbounds") && action in setOf("edit","editbulk")) values.map { it.optLong("id") }.filter { it > 0 } else emptyList()
+            val ids = if (collection in setOf("clients","inbounds") && action in setOf("edit","editbulk","setLimits")) values.map { it.optLong("id") }.filter { it > 0 } else emptyList()
             val link = collection == "clients" && action in SaveEvidence.linkActions
             val readIds = if (link) listOf((payload as Number).toLong()) else ids
             val before = read(api,collection,readIds,link)
             val receipt = SaveEvidence.build(collection,action,payload,before).put("requestHash",requestHash)
             val selectedBefore = SaveEvidence.reviewBefore(receipt,before)
             val beforeHash = SaveEvidence.hash(SaveEvidence.stable(selectedBefore))
-            val lines = if (link) listOf(when (action) {
+            val lines = if (action == "setLimits") listOf("Update ${ids.size} clients") +
+                SaveEvidence.diff(null, (payload as JSONArray).getJSONObject(0).deepCopy().apply { remove("id") })
+            else if (link) listOf(when (action) {
                 "rotateLink" -> "Replace the subscription and dashboard links for client #$payload."
                 "migrateLink" -> "Create a token-based subscription for client #$payload. The legacy link stays valid."
                 else -> "Retire the legacy subscription link for client #$payload."

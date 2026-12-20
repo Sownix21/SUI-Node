@@ -83,6 +83,9 @@ fun ClientQrScreen(nav: NavController, id: Long) {
 
     PageScaffold(title = "Share", subtitle = client?.optStringOrNull("name"), nav = nav, busy = runner.busy) {
         val c = client ?: return@PageScaffold
+        val imports = c.optJSONArray("imports")?.objList()
+        val linkPolicy = imports?.firstOrNull { it.optString("ID") == "links" }
+        val allowCopy = imports == null || !linkPolicy?.optString("URL").isNullOrBlank()
         Column(Modifier.weight(1f)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 12.dp)) {
                 TabChip("Subscription", tab == 0, Modifier.weight(1f)) { tab = 0 }
@@ -119,6 +122,30 @@ fun ClientQrScreen(nav: NavController, id: Long) {
                             }
                         }
                     }
+                    if (imports != null) {
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        listOf("appCenter" to "Copy App Center URL", "storefrontURL" to "Copy storefront URL").forEach { (key, label) ->
+                            c.optStringOrNull(key)?.takeIf(String::isNotBlank)?.let { address -> GhostButton(label) { copy(address) } }
+                        }
+                        if (imports.isEmpty()) Text("No eligible subscription apps for this client.")
+                        imports.forEach { app ->
+                            val address = app.optString("URL")
+                            val code = app.optString("Code")
+                            val launch = app.optString("Launch")
+                            GlassCard(Modifier.fillMaxWidth()) {
+                                Text(app.optString("Name"), color = g.teal, fontWeight = FontWeight.Bold)
+                                if (code.isNotBlank()) QrImage(code, 230.dp, Modifier.align(Alignment.CenterHorizontally))
+                                if (address.isNotBlank()) GhostButton("Copy URL") { copy(address) }
+                                if (code.isNotBlank() && address.isBlank() && launch.isBlank()) Text("Scan only")
+                                if (launch.substringBefore(':') in setOf("https","http","sing-box","happ","ghostlane","hiddify","streisand","v2rayng","clash"))
+                                    GhostButton("Open app") {
+                                        runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(launch)).addCategory(android.content.Intent.CATEGORY_BROWSABLE)) }
+                                            .onFailure { ToastBus.show("No compatible app installed") }
+                                    }
+                            }
+                        }
+                        return@Column
+                    }
                     subs.forEach { (label, url) ->
                         GlassCard(contentPadding = 12.dp, onClick = { copy(url) }) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -146,7 +173,7 @@ fun ClientQrScreen(nav: NavController, id: Long) {
                         }
                 }
             } else {
-                val links = c.optJSONArray("links") ?: org.json.JSONArray()
+                val links = c.optJSONArray("links")?.takeIf { imports == null || !linkPolicy?.optString("Code").isNullOrBlank() } ?: org.json.JSONArray()
                 if (links.length() == 0) {
                     com.sonix21.suinode.ui.glass.EmptyState(
                         androidx.compose.material.icons.Icons.Filled.LinkOff, "No links",
@@ -159,7 +186,7 @@ fun ClientQrScreen(nav: NavController, id: Long) {
                         val uri = l.optString("uri")
                         if (uri.isBlank()) continue
                         val remark = l.optStringOrNull("remark")?.takeIf { it.isNotBlank() }
-                        GlassCard(contentPadding = 12.dp, onClick = { copy(uri) }) {
+                        GlassCard(contentPadding = 12.dp, onClick = if (allowCopy) ({ copy(uri) }) else null) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     remark ?: l.optString("type").replaceFirstChar { it.uppercase() },
@@ -167,7 +194,7 @@ fun ClientQrScreen(nav: NavController, id: Long) {
                                     maxLines = 1,
                                 )
                                 Spacer(Modifier.weight(1f))
-                                IconGhostButton(Icons.Filled.ContentCopy, { copy(uri) }, contentDesc = "copy")
+                                if (allowCopy) IconGhostButton(Icons.Filled.ContentCopy, { copy(uri) }, contentDesc = "copy")
                             }
                             QrImage(uri, 220.dp, Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp))
                         }

@@ -60,7 +60,8 @@ object Urls {
         var u = raw.trim()
         if (u.isEmpty()) return null
         if (u.contains("://") && !u.startsWith("http://", ignoreCase = true) && !u.startsWith("https://", ignoreCase = true)) return null
-        if (!u.startsWith("http://") && !u.startsWith("https://")) u = "http://" + u
+        u = if (u.contains("://")) u.substringBefore("://").lowercase() + "://" + u.substringAfter("://")
+            else "https://$u"
         // strip any /apiv2 or /api suffix users may paste
         u = u.removeSuffix("/")
         for (suffix in listOf("/apiv2", "/api")) {
@@ -69,6 +70,7 @@ object Urls {
         if (!u.contains("://")) return null
         val parsed = runCatching { java.net.URI(u) }.getOrNull() ?: return null
         if (parsed.scheme !in setOf("http", "https") || parsed.host.isNullOrBlank()) return null
+        if (parsed.port != -1 && parsed.port !in 1..65535) return null
         if (parsed.userInfo != null || parsed.fragment != null || parsed.query != null) return null
         return "$u/"
     }

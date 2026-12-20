@@ -16,6 +16,7 @@ object StatusStore {
     val history = MutableStateFlow<Map<String, List<Float>>>(emptyMap())
 
     private const val WINDOW = 24
+    val times = MutableStateFlow<List<Long>>(emptyList())
 
     private var lastRecv = -1L
     private var lastSent = -1L
@@ -36,6 +37,7 @@ object StatusStore {
         lastRecv = -1; lastSent = -1; lastPrecv = -1; lastPsent = -1; lastTs = 0
         downSpeed.value = 0; upSpeed.value = 0
         history.value = emptyMap()
+        times.value = emptyList()
         gotSys = false
     }
 
@@ -61,6 +63,7 @@ object StatusStore {
             if (!env.success) { error.value = env.msg; return false }
             val obj = env.objObj() ?: run { error.value = "The panel returned an invalid status response"; return false }
             if (obj.has("sys")) gotSys = true
+            times.value = (times.value + System.currentTimeMillis() / 1000).takeLast(WINDOW)
 
             if (obj.has("cpu")) {
                 val cpu = when (val c = obj.opt("cpu")) {
@@ -73,7 +76,7 @@ object StatusStore {
                 val total = it.optLongOr("total"); val used = it.optLongOr("current")
                 if (total > 0) push("h-mem", used * 100f / total)
             }
-            obj.optObj("net")?.let { net ->
+            obj.optObj("net")?.takeIf { it.has("recv") && it.has("sent") }?.let { net ->
                 val recv = net.optLongOr("recv"); val sent = net.optLongOr("sent")
                 val precv = net.optLongOr("precv"); val psent = net.optLongOr("psent")
                 val now = System.nanoTime() / 1_000_000
@@ -82,20 +85,20 @@ object StatusStore {
                     val dDown = ((recv - lastRecv).coerceAtLeast(0) / dt).toLong()
                     val dUp = ((sent - lastSent).coerceAtLeast(0) / dt).toLong()
                     downSpeed.value = dDown; upSpeed.value = dUp
-                    push("h-net-down", dDown.toFloat() / 1024f)
-                    push("h-net-up", dUp.toFloat() / 1024f)
+                    push("h-net-down", dDown.toFloat())
+                    push("h-net-up", dUp.toFloat())
                     push("hp-down", ((precv - lastPrecv).coerceAtLeast(0) / dt).toFloat())
                     push("hp-up", ((psent - lastPsent).coerceAtLeast(0) / dt).toFloat())
                 }
                 lastRecv = recv; lastSent = sent; lastPrecv = precv; lastPsent = psent; lastTs = now
             }
-            obj.optObj("dio")?.let {
+            obj.optObj("dio")?.takeIf { it.has("read") && it.has("write") }?.let {
                 val read = it.optLongOr("read"); val write = it.optLongOr("write")
                 val now = System.nanoTime() / 1_000_000
                 if (lastRead >= 0 && now > lastDiskTs) {
                     val dt = (now - lastDiskTs) / 1000.0
-                    push("h-dio-read", ((read - lastRead).coerceAtLeast(0) / dt / 1048576).toFloat())
-                    push("h-dio-write", ((write - lastWrite).coerceAtLeast(0) / dt / 1048576).toFloat())
+                    push("h-dio-read", ((read - lastRead).coerceAtLeast(0) / dt).toFloat())
+                    push("h-dio-write", ((write - lastWrite).coerceAtLeast(0) / dt).toFloat())
                 }
                 lastRead = read; lastWrite = write; lastDiskTs = now
             }

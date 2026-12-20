@@ -89,7 +89,12 @@ internal fun OpenVpnFields(j: J) {
         OptionalName(j)
         if (server || staticKey) CsvField("Local addresses (CIDR)", j.strs("address"), { j.setStrs("address", it) })
         if (staticKey) {
-            GlassTextField("Static key path on panel server", j.str("static_key_path"), { j.setStr("static_key_path", it) })
+            SwitchRow("Inline static key", j.has("static_key"), { on ->
+                if (on) { j.remove("static_key_path"); j["static_key"] = org.json.JSONArray() } else j.remove("static_key")
+            })
+            if (j.has("static_key")) GlassTextField("Static key", j.strs("static_key").joinToString("\n"),
+                { j["static_key"] = jarr(it.lines()) }, singleLine = false, minLines = 3)
+            else GlassTextField("Static key path on panel server", j.str("static_key_path"), { j.setStr("static_key_path", it) })
             SelectField("Key direction", j.optStringOrNull("key_direction"), listOf(Opt("Server", "server"), Opt("Client", "client")),
                 onChange = { j.setOrRemove("key_direction", it) })
             if (!server) {
@@ -104,6 +109,7 @@ internal fun OpenVpnFields(j: J) {
                 GlassTextField("Password", j.str("password"), { j.setStr("password", it, false) }, obscure = true)
             }
         }
+        if (server && !staticKey) ServerProfiles(j)
         OptionalMtu(j)
         if (staticKey) SelectField("Cipher", j.str("cipher"), (Panel167.staticCiphers + j.str("cipher")).filter(String::isNotBlank).distinct().map { Opt(it, it) },
             onChange = { j.setStr("cipher", it) }, clearable = false)

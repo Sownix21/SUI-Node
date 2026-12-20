@@ -139,14 +139,13 @@ fun InboundsScreen(nav: NavController) {
     }
 
     cloneId?.let { id ->
-        ConfirmDialog("Clone inbound", "Create another inbound on this panel with a generated tag and port?",
+        ConfirmDialog("Clone inbound", "Create a disabled copy with a new tag and port? Assign clients before enabling it.",
             confirmText = "Clone", danger = false, onConfirm = {
                 runner.go {
                     val full = session.fetchRecord("inbounds", id)
                     val newTag = full.optString("type") + "-" + com.sonix21.suinode.core.Rand.seq(3)
-                    full.put("id", 0); full.put("tag", newTag)
-                    if (full.optString("type") !in setOf("tun", "cloudflared")) full.put("listen_port", com.sonix21.suinode.core.Rand.int(10000, 60000).toLong())
-                    session.save("inbounds", "new", full).getOrThrow()
+                    val copy = com.sonix21.suinode.core.Panel212.cloneInbound(full, newTag, com.sonix21.suinode.core.Rand.int(10000, 60000))
+                    session.save("inbounds", "new", copy).getOrThrow()
                     ToastBus.show("Cloned as $newTag")
                 }
             }, onDismiss = { cloneId = null })

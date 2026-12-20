@@ -199,6 +199,8 @@ fun ClientBulkEditScreen(nav: NavController) {
     val data = session.data.collectAsState().value
 
     var mode by remember { mutableStateOf("change_limits") }
+    val fork by session.client.fork.collectAsState()
+    val patch = J(remember { org.json.JSONObject() })
     var selModel by remember { mutableStateOf("none") }
     var selValues by remember { mutableStateOf(emptySet<String>()) }
 
@@ -222,7 +224,7 @@ fun ClientBulkEditScreen(nav: NavController) {
     }
 
     PageScaffold(title = "Bulk Edit Clients", nav = nav, busy = runner.busy,
-        draftValue = { jo("mode" to mode, "selection" to selModel, "values" to jarr(selValues.sorted()),
+        draftValue = { jo("mode" to mode, "limits" to patch.o, "selection" to selModel, "values" to jarr(selValues.sorted()),
             "enable" to enableRecompute, "volume" to addVolume, "days" to addDays, "inbounds" to jarr(inbounds.sorted())) }, primaryAction = {
             HeaderPrimaryAction(
                 when (mode) { "delete_bulk" -> "Delete selected"; else -> "Apply changes" },
@@ -233,6 +235,13 @@ fun ClientBulkEditScreen(nav: NavController) {
                     if (targets.isEmpty()) { ToastBus.show("no clients selected"); return@HeaderPrimaryAction }
                     runner.go {
                         when (mode) {
+                            "setLimits" -> {
+                                require(fork == true && patch.o.length() > 0) { "Select at least one limit to replace." }
+                                require(Panel212.limits.keys.all { patch.long(it) in 0..4294967295L }) { "Invalid limit" }
+                                val update = patch.o.deepCopy().put("ids", jarr(targets.map { it.getLong("id") }))
+                                session.save("clients", "setLimits", update).getOrThrow()
+                                ToastBus.show("Limits updated"); nav.pop()
+                            }
                             "delete_bulk" -> {
                                 val ids = jarr(targets.map { it.optLongOr("id") })
                                 val r = session.save("clients", "delbulk", ids)
@@ -286,7 +295,7 @@ fun ClientBulkEditScreen(nav: NavController) {
                         Opt("Add inbounds", "add_inbounds"),
                         Opt("Remove inbounds", "remove_inbounds"),
                         Opt("Delete selected", "delete_bulk"),
-                    ),
+                    ) + if (fork == true) listOf(Opt("Device, speed and subscription limits", "setLimits")) else emptyList(),
                     onChange = { mode = it ?: mode },
                     clearable = false,
                 )
@@ -313,6 +322,15 @@ fun ClientBulkEditScreen(nav: NavController) {
                 }
 
                 when (mode) {
+                    "setLimits" -> GlassCard {
+                        Text("Only selected limits change. Zero means unlimited.")
+                        Panel212.limits.forEach { (key, label) ->
+                            SwitchRow("Replace: $label", patch.has(key), { patch[key] = if (it) 0L else null })
+                            if (patch.has(key)) NumberField(label, patch.long(key), onChange = { patch[key] = it ?: 0L })
+                        }
+                        SwitchRow("Replace subscription formats", patch.has("disabledFormats"), { patch["disabledFormats"] = if (it) 0 else null })
+                        if (patch.has("disabledFormats")) FormatControls(patch)
+                    }
                     "change_limits" -> GlassCard(contentPadding = 14.dp) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             SwitchRow("Re-enable depleted clients", enableRecompute, { enableRecompute = it },

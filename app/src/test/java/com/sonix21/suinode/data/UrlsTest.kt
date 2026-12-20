@@ -8,7 +8,10 @@ class UrlsTest {
     @Test fun normalizesPanelRootAndApiSuffixes() {
         assertEquals("https://vpn.example.com/app/", Urls.normalize("https://vpn.example.com/app/"))
         assertEquals("https://vpn.example.com/app/", Urls.normalize("https://vpn.example.com/app/apiv2/"))
-        assertEquals("http://10.0.0.2:2095/app/", Urls.normalize("10.0.0.2:2095/app/api"))
+        assertEquals("https://10.0.0.2:2095/app/", Urls.normalize("10.0.0.2:2095/app/api"))
+        assertEquals("http://10.0.0.2:2095/app/", Urls.normalize("http://10.0.0.2:2095/app/api"))
+        assertEquals("https://example.org/", Urls.normalize("HTTPS://example.org"))
+        assertNull(Urls.normalize("https://example.org:65536"))
     }
 
     @Test fun buildsCorrectAuthenticationBases() {

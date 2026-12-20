@@ -9,7 +9,7 @@ object Panel161 {
     // bookkeeping rows in GET, which its own Save rejected; 1.6.2 fixes that GET.
     val writableSettings = setOf(
         "webListen", "webDomain", "webPort", "webCertFile", "webKeyFile", "webPath", "webURI",
-        "sessionMaxAge", "trafficAge", "statsBucketSeconds", "timeLocation",
+        "trustedProxies", "changesLog", "changesAge", "sessionMaxAge", "trafficAge", "statsBucketSeconds", "timeLocation",
         "subListen", "subPort", "subPath", "subDomain", "subCertFile", "subKeyFile", "subUpdates",
         "subEncode", "subShowInfo", "subURI", "subJsonExt", "subClashExt", "subCustomHeaders", "subRemarkPrefix",
         "subClashNoDefGrp", "subClashSprtAll", "subClashUdp", "globalReset",

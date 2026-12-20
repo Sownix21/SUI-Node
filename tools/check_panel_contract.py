@@ -36,9 +36,10 @@ def main():
         # Bound each method to the next function; don't include unrelated switches.
         body = capture(rf"func \(a \*APIv2Handler\) {method}Handler\([^\n]*\) \{{(.*?)(?=\nfunc |\Z)", handler)
         expected = set(re.findall(r'"([A-Za-z0-9]+)"', " ".join(re.findall(r"case ([^:]+):", body))))
+        expected.update(re.findall(r'action\s*==\s*"([A-Za-z0-9]+)"', body))
         actual = set(re.findall(r'"([A-Za-z0-9]+)"', capture(rf"val {method.upper()}_ACTIONS = setOf\((.*?)\)", transport)))
         if args.fork:
-            actual.add(capture(rf'fun can{method.capitalize()}\(.*?fork\.value == true && action == "([^"]+)"', transport))
+            actual.update(re.findall(r'"([A-Za-z0-9]+)"', capture(rf"val FORK_{method.upper()} = setOf\((.*?)\)", transport)))
         compare(f"APIv2 {method.upper()}", expected, actual)
     settings = (args.backend / "service/setting.go").read_text(encoding="utf-8")
     defaults = set(re.findall(r'"(\w+)"\s*:', capture(r"var defaultValueMap = map\[string\]string\{(.*?)\n\}", settings)))

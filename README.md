@@ -49,7 +49,7 @@ Use the panel address, **not** its subscription address. Do not append `/apiv2` 
 The token is sent in the `Token` HTTP header, never as a query parameter.
 Username/password web login and legacy `/api` fallback are not supported.
 
-HTTPS with normal certificate and hostname verification is the expected setup.
+Addresses without a scheme default to HTTPS. Keep certificate and hostname verification enabled.
 HTTP and explicitly insecure TLS are compatibility options, not secure alternatives.
 Redirects are intentionally not followed; enter the final correct panel URL directly.
 
@@ -68,7 +68,13 @@ No separate port-stripping feature is needed.
 
 ## Compatibility and limits
 
-Version **2.7.0 (13)** supports **s-ui 1.6.9** and **xS-UI 1.0.5** through the token-authenticated APIv2. Add either panel using its management URL and token. The app identifies the fork from its authenticated load response, not its hostname; profiles can mix both panels.
+Version **2.8.0 (14)** supports **s-ui 1.6.12** and **xS-UI 1.3.2** through the token-authenticated APIv2. Add either panel using its management URL and token. The app identifies the fork from its authenticated load response, not its hostname; profiles can mix both panels.
+
+**Reading charts:** Tap a point to inspect the sample time and values. CPU and memory show percentages. Network, disk and live speed charts show rates. Traffic history shows bytes per interval, plus totals for the selected range. Peaks refer to the displayed window.
+
+**Both panels:** Configure trusted reverse proxies, toggle change logging and set retention in days (zero keeps all entries). Clearing history removes the entire log, not just the filtered view. Cloned inbounds start disabled. Assign clients before enabling the copy.
+
+**xS-UI only:** Apply a plan when creating a client, manage registered devices, require device IDs, and set upload/download speeds in Mbps. Device slots, simultaneous IPs and connections are separate limits. Bulk edits change only the selected limits or formats. The sharing page follows the panel’s per-app QR, copy and launch permissions. Renewals and purchases stay on the panel’s storefront.
 
 On xS-UI, client editors expose concurrent IP and connection limits (zero means unlimited) and optional monthly reset days. Client cards show active IPs and recent IP-limit rejections. Open a traffic chart and choose **Live speed** for per-resource rates. Sharing uses the panel-issued subscription URL, even after token migration. You can copy the subscriber dashboard URL, migrate or rotate links, or retire a legacy link. Rotation invalidates old links; copy the new ones after confirming.
 
@@ -78,12 +84,12 @@ Both panels support TUN route inclusions/exclusions, process routing conditions,
 
 | Reference | Scope |
 | --- | --- |
-| Backend snapshots | Official 1.6.9 and xS-UI 1.0.5, both referencing sing-box 1.14.6; neither is bundled |
+| Backend snapshots | Official 1.6.12 and xS-UI 1.3.2, both referencing sing-box 1.14.10; neither is bundled |
 | Frontends | Vue forms supplied with each backend snapshot |
 | Earlier panels | Existing APIv2 features remain available; 1.6.3-only actions report an error when unsupported |
 | Later releases | Require a fresh contract/form review; not automatically certified |
 
-See the [2.7.0 verification report](docs/VERIFICATION.md) and the [upstream APIv2 documentation](https://github.com/alireza0/s-ui/wiki/API-Documentation).
+See the [2.8.0 verification report](docs/VERIFICATION.md) and the [upstream APIv2 documentation](https://github.com/alireza0/s-ui/wiki/API-Documentation).
 
 ### Protocol families
 
@@ -107,9 +113,9 @@ Cloudflared. Outbound editors cover proxy protocols and core-specific routing/gr
 choices such as selector and URL test.
 
 Endpoints include **WireGuard, WARP, Tailscale, OpenConnect, OpenVPN client and OpenVPN
-server**. Services include DERP, Resolved DNS, Shadowsocks API, supported multiplexer/API
-services and OOM killer. Some choices depend on the core build and host OS.
-WireGuard peer export is not a promise of QR export for every endpoint type.
+server**. New endpoint drafts accept WireGuard, OpenVPN and sing-box endpoint JSON from a file or pasted text. Review one profile at a time: only the first OpenVPN remote is used, scripts are not run, and server-side paths must exist on the panel host. WireGuard public keys are derived locally. OpenVPN TLS server users can export client profiles or show a QR when the profile fits. Protect exported files: they include credentials. Read any certificate or key warnings before use.
+
+Services include DERP, Resolved DNS, Shadowsocks API, Core API, Hysteria Realm and OOM killer. The updated core no longer supports CCM or OCM. Some choices depend on the host OS.
 
 ### Wire behavior
 

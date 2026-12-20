@@ -50,7 +50,7 @@ internal fun CoreApiFields(j: J, session: PanelSession) {
     GlassCard(contentPadding = 16.dp) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SectionHeader("Core API service")
-            Text("Configures a sing-box service through panel APIv2. S-UI Node still communicates only through APIv2. Keep this service private or protect it with a secret.", color = g.textFaint)
+            Text("Keep the core API private. Current panels generate a secret when this field is blank. Reopen the saved service to see it.", color = g.textFaint)
             GlassTextField("Secret", j.str("secret"), { j.setStr("secret", it) }, obscure = true)
             SwitchRow("Allow private network", j.bool("access_control_allow_private_network"), { j.setBool("access_control_allow_private_network", it, true) })
             CsvField("Allowed origins", j.strs("access_control_allow_origin"), { j.setStrs("access_control_allow_origin", it) })

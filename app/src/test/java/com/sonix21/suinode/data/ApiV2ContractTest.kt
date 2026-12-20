@@ -147,6 +147,35 @@ class ApiV2ContractTest {
         assertEquals(count, requests.size)
     }
 
+    @Test fun deviceAndPlanCallsRequireForkAndForgetUsesNumericJson() = runBlocking {
+        assertTrue(runCatching { session.client.get("plans") }.isFailure)
+        assertTrue(runCatching { session.client.get("devices") }.isFailure)
+        assertTrue(runCatching { session.client.postForm("forgetDevice", mapOf("client" to "7","device" to "3")) }.isFailure)
+        assertTrue(requests.isEmpty())
+        reply = { envelope(snapshot().put("revision","fork")) }
+        session.load().getOrThrow()
+        reply = { jo("success" to true, "obj" to jarr(listOf(jo("ID" to 3)))).toString() }
+        assertEquals(3,session.client.get("devices",mapOf("id" to "7")).objArr()!!.getJSONObject(0).getInt("ID"))
+        assertEquals("id=7",requests.last().query)
+        assertTrue(session.client.get("plans").success)
+        assertTrue(session.client.postForm("forgetDevice",mapOf("client" to "7","device" to "3")).success)
+        val posted = requests.last()
+        assertTrue(posted.path.endsWith("/apiv2/forgetDevice"))
+        assertEquals("POST",posted.method)
+        assertEquals(7,JSONObject(posted.body).get("Client"))
+        assertEquals(3,JSONObject(posted.body).get("Device"))
+        assertTrue(session.client.postForm("delChanges",emptyMap()).success)
+        assertTrue(requests.last().path.endsWith("/apiv2/delChanges"))
+    }
+
+    @Test fun retentionAndProxySettingsRemainStrings() {
+        val settings = jo("changesLog" to "false","changesAge" to "0","trustedProxies" to "127.0.0.1/32")
+        val wire = Panel161.settingsPayload(settings)
+        assertEquals("false",wire.get("changesLog"))
+        assertEquals("0",wire.get("changesAge"))
+        assertEquals("127.0.0.1/32",wire.get("trustedProxies"))
+    }
+
     @Test fun forkSubscriptionDetailsAndSettingsAreOptIn() = runBlocking {
         val row = jo("id" to 7, "name" to "alice", "subscriptionURL" to "https://example.test/sub/t/test-token")
         reply = { envelope(jo("clients" to jarr(listOf(row)))) }
@@ -659,7 +688,7 @@ class ApiV2ContractTest {
     @Test fun everyProtocolDefaultContainsItsDiscriminator() {
         IN_TYPES.forEach { assertEquals(it, createDefaultInbound(it).getString("type")) }
         OUT_TYPES.forEach { assertEquals(it, createDefaultOutbound(it).getString("type")) }
-        listOf("derp", "resolved", "ssm-api", "ocm", "ccm").forEach { assertEquals(it, createDefaultService(it).getString("type")) }
+        listOf("derp", "resolved", "ssm-api", "api", "oom-killer").forEach { assertEquals(it, createDefaultService(it).getString("type")) }
         assertEquals("۱۲۳", Digits.toFa("۱۲۳"))
         assertEquals("۱۲۳", Digits.toFa("123"))
     }
